@@ -12,7 +12,9 @@ Security & privacy controls:
 
 from __future__ import annotations
 
+import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -50,23 +52,68 @@ from clinguard.validation_lab import run_validation_lab_suite
 from clinguard.chat_assistant import ChatRequest, ChatUnavailable, ask_ollama
 
 
-class _TraceHTTPMiddleware:
-    """Zero-overhead pure ASGI middleware for privacy-safe request/response terminal traces.
+_KNOWN_LOG_PATHS: frozenset[str] = frozenset(
+    {
+        "/health",
+        "/openapi.json",
+        "/docs",
+        "/redoc",
+        "/v1/assistant/interpret",
+        "/api/v1/assistant/interpret",
+        "/v1/pipeline/status",
+        "/api/v1/pipeline/status",
+        "/v1/quality/summary",
+        "/api/v1/quality/summary",
+        "/v1/reports/manifest",
+        "/api/v1/reports/manifest",
+        "/v1/reports/summary",
+        "/api/v1/reports/summary",
+        "/v1/metadata/catalog",
+        "/api/v1/metadata/catalog",
+        "/v1/metadata/terminology",
+        "/api/v1/metadata/terminology",
+        "/v1/cohorts/metformin-hba1c",
+        "/api/v1/cohorts/metformin-hba1c",
+        "/v1/cohorts/required",
+        "/api/v1/cohorts/required",
+        "/v1/cohorts/count",
+        "/api/v1/cohorts/count",
+        "/v1/audit/queries",
+        "/api/v1/audit/queries",
+        "/v1/validation-lab/run",
+        "/api/v1/validation-lab/run",
+    }
+)
 
-    Logs only HTTP method, path, status code, and duration — never query strings, bodies, or PII.
+
+class _PayloadTooLargeError(Exception):
+    """Internal control-flow signal for bounded request body enforcement."""
+
+
+class _TraceHTTPMiddleware:
+    """Zero-overhead pure ASGI middleware for privacy-safe request/response terminal traces & body caps.
+
+    Logs ONLY allowlisted static route paths, HTTP method, status code, and duration —
+    never raw user-supplied URL paths, query strings, bodies, or PII. Enforces bounded body size.
     """
 
-    def __init__(self, app: Any) -> None:
+    def __init__(self, app: Any, max_body_bytes: int | None = None) -> None:
         self.app = app
+        self.max_body_bytes = max(
+            1024,
+            max_body_bytes if max_body_bytes is not None else int(os.getenv("CLINGUARD_MAX_BODY_BYTES", "65536")),
+        )
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
         t0 = time.perf_counter()
-        method = str(scope.get("method", "GET"))
-        path = str(scope.get("path", "/"))
-        log.info("[API REQ] --> %s %s", method, path)
+        raw_method = str(scope.get("method", "GET")).upper()
+        method = raw_method if raw_method in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"} else "OTHER"
+        raw_path = str(scope.get("path", "/"))
+        safe_path = raw_path if raw_path in _KNOWN_LOG_PATHS else "<unmatched_route>"
+        log.info("[API REQ] --> %s %s", method, safe_path)
         status_code = 500
 
         async def _send_wrapper(message: dict[str, Any]) -> None:
@@ -75,11 +122,63 @@ class _TraceHTTPMiddleware:
                 status_code = int(message.get("status", 500))
             await send(message)
 
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        content_len_raw = headers.get(b"content-length")
+        if content_len_raw is not None:
+            try:
+                if int(content_len_raw.decode("ascii")) > self.max_body_bytes:
+                    payload = json.dumps(
+                        {"status": "payload_too_large", "reason": "Request body exceeds maximum allowed size."}
+                    ).encode("utf-8")
+                    status_code = 413
+                    await _send_wrapper(
+                        {
+                            "type": "http.response.start",
+                            "status": 413,
+                            "headers": [(b"content-type", b"application/json")],
+                        }
+                    )
+                    await _send_wrapper({"type": "http.response.body", "body": payload})
+                    log.warning("[API 413] Rejected oversized request on %s %s", method, safe_path)
+                    log.info("[API RES] <-- %s %s | status=413 | %.2fms", method, safe_path, round((time.perf_counter() - t0) * 1000, 2))
+                    return
+            except (ValueError, UnicodeDecodeError):
+                pass
+
+        body_bytes_seen = 0
+        body_too_large = False
+
+        async def _bounded_receive() -> dict[str, Any]:
+            nonlocal body_bytes_seen, body_too_large
+            message = await receive()
+            if message.get("type") == "http.request":
+                chunk = message.get("body", b"")
+                body_bytes_seen += len(chunk)
+                if body_bytes_seen > self.max_body_bytes:
+                    body_too_large = True
+                    raise _PayloadTooLargeError()
+            return message
+
         try:
-            await self.app(scope, receive, _send_wrapper)
+            await self.app(scope, _bounded_receive, _send_wrapper)
+        except _PayloadTooLargeError:
+            if body_too_large:
+                payload = json.dumps(
+                    {"status": "payload_too_large", "reason": "Request body exceeds maximum allowed size."}
+                ).encode("utf-8")
+                status_code = 413
+                await _send_wrapper(
+                    {
+                        "type": "http.response.start",
+                        "status": 413,
+                        "headers": [(b"content-type", b"application/json")],
+                    }
+                )
+                await _send_wrapper({"type": "http.response.body", "body": payload})
+                log.warning("[API 413] Rejected streamed oversized request on %s %s", method, safe_path)
         finally:
             elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
-            log.info("[API RES] <-- %s %s | status=%d | %.2fms", method, path, status_code, elapsed_ms)
+            log.info("[API RES] <-- %s %s | status=%d | %.2fms", method, safe_path, status_code, elapsed_ms)
 
 
 def _suppressed_response(min_cohort_size: int) -> JSONResponse:
@@ -107,7 +206,19 @@ def create_app(
         configure_logging(log_file=resolved_private / "logs" / "clinguard.log")
     pinned_db: Path | None = db_path or (Path(env_db) if env_db else resolve_published_snapshot(resolved_private))
     runtime_min = validate_min_cohort_size(min_cohort_size if min_cohort_size is not None else MIN_COHORT_SIZE)
-    log.info("[API INIT] ClinGuard API v%s initialized | snapshot_ready=%s | runtime_floor=%d", PIPELINE_VERSION, bool(pinned_db and pinned_db.exists()), runtime_min)
+    max_cohort_concurrency = max(1, int(os.getenv("CLINGUARD_MAX_CONCURRENT_QUERIES", "8")))
+    max_ollama_concurrency = max(1, int(os.getenv("CLINGUARD_MAX_CONCURRENT_OLLAMA", "2")))
+    queue_timeout_s = max(0.05, float(os.getenv("CLINGUARD_QUEUE_TIMEOUT_SECONDS", "5.0")))
+    cohort_sem = threading.BoundedSemaphore(max_cohort_concurrency)
+    assistant_sem = threading.BoundedSemaphore(max_ollama_concurrency)
+    log.info(
+        "[API INIT] ClinGuard API v%s initialized | snapshot_ready=%s | runtime_floor=%d | max_queries=%d | max_ollama=%d",
+        PIPELINE_VERSION,
+        bool(pinned_db and pinned_db.exists()),
+        runtime_min,
+        max_cohort_concurrency,
+        max_ollama_concurrency,
+    )
 
     app = FastAPI(
         title="ClinGuard API",
@@ -182,9 +293,15 @@ def create_app(
 
     router = APIRouter()
 
-    @router.post("/assistant/interpret")
+    @router.post(
+        "/assistant/interpret",
+        responses={413: {"description": "Request body too large"}, 503: {"description": "Local AI unavailable or busy"}},
+    )
     def interpret_question(req: ChatRequest) -> Any:
         log.info("[API ASSISTANT] Interpreting researcher question | history_turns=%d", len(req.history))
+        if not assistant_sem.acquire(timeout=min(0.5, queue_timeout_s)):
+            log.warning("[API ASSISTANT] Concurrency limit reached -> HTTP 503")
+            raise HTTPException(status_code=503, detail="Local AI assistant is busy handling other requests. Please retry shortly or use the filter builder directly.")
         try:
             proposal = ask_ollama(req, load_terminology_metadata())
             proposed_keys = sorted(
@@ -192,10 +309,15 @@ def create_app(
                 if v is not None
             )
             log.info("[API ASSISTANT] Proposal ready | status=%s | proposed_fields=%s", proposal.status, proposed_keys)
-            return proposal.model_dump(mode="json", exclude_none=True)
+            result = proposal.model_dump(mode="json", exclude_none=True)
+            if proposal.query is not None and proposal.query.lab_value is not None:
+                result["query"]["lab_value"] = format(proposal.query.lab_value, "f")
+            return result
         except ChatUnavailable:
             log.warning("[API ASSISTANT] Returning HTTP 503 (local Ollama unavailable or invalid response)")
             raise HTTPException(status_code=503, detail="Local AI is unavailable or could not safely interpret this question. Check that Ollama and the configured model are running.") from None
+        finally:
+            assistant_sem.release()
 
     @router.get("/pipeline/status")
     def pipeline_status() -> dict[str, Any]:
@@ -239,16 +361,19 @@ def create_app(
 
     @router.get(
         "/cohorts/metformin-hba1c",
-        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable"}},
+        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable or busy"}},
     )
     @router.get(
         "/cohorts/required",
-        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable"}},
+        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable or busy"}},
     )
     def required_question(session_id: str = "official_research_question") -> Any:
         snap = _require_snapshot()
         req = get_required_research_question()
         req.session_id = session_id[:64]
+        if not cohort_sem.acquire(timeout=queue_timeout_s):
+            log.warning("[API COHORT] Query concurrency limit reached -> HTTP 503")
+            raise HTTPException(status_code=503, detail="Query server is temporarily busy. Please retry shortly.")
         try:
             result = run_safe_cohort_query(snap, req, min_cohort_size=runtime_min)
             return {
@@ -257,18 +382,24 @@ def create_app(
             }
         except SuppressedCohortError as exc:
             return _suppressed_response(exc.min_cohort_size)
+        finally:
+            cohort_sem.release()
 
     @router.post(
         "/cohorts/count",
         responses={
             400: {"description": "Malformed request body"},
             403: {"description": "Cohort suppressed (< minimum threshold)"},
+            413: {"description": "Request body too large"},
             422: {"description": "Sanitized schema validation failure"},
-            503: {"description": "Snapshot unavailable"},
+            503: {"description": "Snapshot unavailable or busy"},
         },
     )
     def cohort_count(req: CohortQueryRequest) -> Any:
         snap = _require_snapshot()
+        if not cohort_sem.acquire(timeout=queue_timeout_s):
+            log.warning("[API COHORT] Query concurrency limit reached -> HTTP 503")
+            raise HTTPException(status_code=503, detail="Query server is temporarily busy. Please retry shortly.")
         try:
             return run_safe_cohort_query(snap, req, min_cohort_size=runtime_min)
         except ValueError as exc:
@@ -277,6 +408,8 @@ def create_app(
         except SuppressedCohortError as exc:
             log.info("[API COHORT] Disclosure gate triggered -> HTTP 403 suppressed (floor=%d)", exc.min_cohort_size)
             return _suppressed_response(exc.min_cohort_size)
+        finally:
+            cohort_sem.release()
 
     @router.get("/audit/queries")
     def audit_queries(limit: int = 50) -> dict[str, Any]:

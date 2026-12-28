@@ -444,6 +444,31 @@ def _run_pipeline_locked(config: PipelineConfig) -> dict[str, Any]:
         # ------------------------------------------------------------------
         t0 = time.perf_counter()
         csv_reject_counts: dict[str, int] = {}
+        def _ingest_via_strict_python_rfc4180(tbl: str, csv_path: Path, hdrs: list[str]) -> list[int]:
+            """Strict RFC-4180 loader preserving exact 1-based logical record identity for accepted and rejected rows."""
+            good_rows: list[tuple[Any, ...]] = []
+            bad_ordinals: list[int] = []
+            exp_len = len(hdrs)
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+                rdr = csv.reader(f)
+                next(rdr, None)  # skip verified header
+                ordinal = 0
+                for row in rdr:
+                    if not row or not any(cell != "" for cell in row):
+                        continue
+                    ordinal += 1
+                    if len(row) != exp_len:
+                        bad_ordinals.append(ordinal)
+                    else:
+                        good_rows.append((ordinal, *row))
+            df_cols = ["logical_ordinal", *hdrs]
+            fb_df = pd.DataFrame(good_rows, columns=df_cols) if good_rows else pd.DataFrame(columns=df_cols)
+            for col in hdrs:
+                fb_df[col] = fb_df[col].astype(str)
+            stage_con.execute(f"DROP TABLE IF EXISTS stg_{tbl}")
+            stage_con.execute(f"CREATE TABLE stg_{tbl} AS SELECT * FROM fb_df")
+            return bad_ordinals
+
         for table, path in paths.items():
             posix_sql = path.as_posix().replace("'", "''")
             rej_tbl = f"csv_rej_{table}"
@@ -479,37 +504,9 @@ def _run_pipeline_locked(config: PipelineConfig) -> dict[str, Any]:
                 )
             except duckdb.InvalidInputException:
                 # Mixed CRLF/LF line endings can trip DuckDB's strict CSV state machine;
-                # fall back to RFC-4180 Python csv.reader in memory (strictly rejecting wrong column counts!).
+                # fall back to strict RFC-4180 Python csv.reader preserving true logical record identity!
                 used_python_fallback = True
-                good_rows: list[tuple[Any, ...]] = []
-                bad_ordinals: list[int] = []
-                exp_len = len(headers)
-                with path.open("r", encoding="utf-8-sig", newline="") as f:
-                    rdr = csv.reader(f)
-                    next(rdr, None)  # skip verified header
-                    ordinal = 0
-                    for row in rdr:
-                        if not row or not any(cell != "" for cell in row):
-                            continue
-                        ordinal += 1
-                        if len(row) != exp_len:
-                            bad_ordinals.append(ordinal)
-                        else:
-                            good_rows.append((ordinal, *row))
-                df_cols = ["logical_ordinal", *headers]
-                fb_df = pd.DataFrame(good_rows, columns=df_cols) if good_rows else pd.DataFrame(columns=df_cols)
-                for col in headers:
-                    fb_df[col] = fb_df[col].astype(str)
-                stage_con.execute(f"CREATE TABLE stg_{table} AS SELECT * FROM fb_df")
-                csv_reject_counts[table] = _add_dispositions(
-                    table,
-                    bad_ordinals,
-                    "ingest",
-                    "QUARANTINED",
-                    "MALFORMED_ROW",
-                    "Recoverable malformed CSV row (column count or parse error)",
-                )
-                rej_lines = bad_ordinals
+                rej_lines = _ingest_via_strict_python_rfc4180(table, path, headers)
 
             if not used_python_fallback:
                 # Normalize any UTF-8 BOM prefix on first header column
@@ -518,35 +515,41 @@ def _run_pipeline_locked(config: PipelineConfig) -> dict[str, Any]:
                     if col.startswith("\ufeff"):
                         stage_con.execute(f'ALTER TABLE stg_{table} RENAME COLUMN "{col}" TO "{col.lstrip(chr(0xFEFF))}"')
 
-                # Capture recoverable malformed CSV lines without ever storing raw csv_line text!
                 rej_lines = [
                     int(r[0])
                     for r in stage_con.execute(f"SELECT DISTINCT line FROM {rej_tbl} ORDER BY line").fetchall()
                 ]
-                csv_reject_counts[table] = _add_dispositions(
-                    table,
-                    rej_lines,
-                    "ingest",
-                    "QUARANTINED",
-                    "MALFORMED_ROW",
-                    "Recoverable malformed CSV row (column count or parse error)",
-                )
+                loaded_check = int(stage_con.execute(f"SELECT COUNT(*) FROM stg_{table}").fetchone()[0])
+                # Issue 5 (Data Integrity): If DuckDB parser count + rejects does NOT exactly match
+                # the independent RFC-4180 record count, NEVER fabricate synthetic row indices!
+                # Switch to the strict Python RFC-4180 loader so every logical record has exact provenance.
+                if loaded_check + len(rej_lines) != independent_counts[table]:
+                    log.warning(
+                        "[STAGE 1/7 INGEST] DuckDB parser count (%d+%d) != independent RFC-4180 count (%d) on %s — switching to strict Python RFC-4180 lineage loader",
+                        loaded_check,
+                        len(rej_lines),
+                        independent_counts[table],
+                        path.name,
+                    )
+                    used_python_fallback = True
+                    rej_lines = _ingest_via_strict_python_rfc4180(table, path, headers)
+
+            csv_reject_counts[table] = _add_dispositions(
+                table,
+                rej_lines,
+                "ingest",
+                "QUARANTINED",
+                "MALFORMED_ROW",
+                "Recoverable malformed CSV row (column count or parse error)",
+            )
             loaded_rows = int(stage_con.execute(f"SELECT COUNT(*) FROM stg_{table}").fetchone()[0])
             parser_total = loaded_rows + len(rej_lines)
             ind_total = independent_counts[table]
-            # BUG-07: If independent RFC-4180 csv.reader sees additional rows skipped by DuckDB parser,
-            # account for every one explicitly as QUARANTINED so zero logical source rows vanish!
-            if ind_total > parser_total:
-                unaccounted = ind_total - parser_total
-                _add_dispositions(
-                    table,
-                    list(range(1, unaccounted + 1)),
-                    "ingest_delta",
-                    "QUARANTINED",
-                    "MALFORMED_ROW",
-                    "Malformed CSV row skipped by parser (reconciled against independent CSV count)",
+            if parser_total != ind_total:
+                raise RuntimeError(
+                    f"Exact CSV row-level lineage mismatch on {path.name}: parsed+rejected={parser_total} != independent={ind_total}. Aborting publication."
                 )
-            file_manifests[table]["input_rows"] = max(ind_total, parser_total)
+            file_manifests[table]["input_rows"] = ind_total
             log.info(
                 "[STAGE 1/7 INGEST] Loaded %s into :memory: | parsed=%d | parser_rejects=%d | fallback=%s",
                 path.name,

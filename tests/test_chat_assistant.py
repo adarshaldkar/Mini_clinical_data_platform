@@ -126,3 +126,22 @@ def test_explicit_non_percent_lab_unit_can_be_recovered_without_guessing():
     assert check_explicit_terms(proposal, q, terms).status == "ready"
     with pytest.raises(ValueError):
         validate_proposal(complete_explicit_terms(raw, q.replace(" mg/dL", ""), terms), terms)
+
+
+def test_explicit_loinc_code_accepts_an_explicit_unit_without_an_invented_label():
+    question = "How many patients have LOINC 718-7 above 10 g/dL?"
+    terms = include_explicit_codes(VOCAB, question)
+    raw = {"status": "ready", "message": "Review", "query": {"lab_code": "718-7", "lab_op": ">", "lab_value": "10", "temporal_rule": "any"}}
+    proposal = validate_proposal(complete_explicit_terms(raw, question, terms), terms)
+    assert proposal.query.lab_unit == "g/dL"
+    assert check_explicit_terms(proposal, question, terms).status == "ready"
+
+
+def test_chat_api_displays_lab_threshold_without_scientific_notation(tmp_path, monkeypatch):
+    terms = {**VOCAB, "labs": {"2093-3": {"name": "Total Cholesterol"}}}
+    proposal = validate_proposal({"status": "ready", "message": "Review", "query": {"lab_code": "2093-3", "lab_op": ">", "lab_value": "200", "lab_unit": "mg/dL"}}, terms)
+    monkeypatch.setattr("clinguard.api.ask_ollama", lambda *args: proposal)
+    client = TestClient(create_app(private_dir=tmp_path, log_to_file=False))
+    response = client.post("/v1/assistant/interpret", json={"message": "Cholesterol above 200 mg/dL"})
+    assert response.status_code == 200
+    assert response.json()["query"]["lab_value"] == "200"

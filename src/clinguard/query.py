@@ -268,8 +268,7 @@ def _execute_raw_cohort_count(
             unit_row = None
         if unit_row and unit_row[0] == "MIXED_UNIT_UNSUPPORTED":
             log.warning(
-                "[QUERY STEP 4/6 BLOCKED] Refused un-united query on MIXED_UNIT_UNSUPPORTED lab_code=%s",
-                req.lab_code.strip(),
+                "[QUERY STEP 4/6 BLOCKED] Refused un-united query on MIXED_UNIT_UNSUPPORTED laboratory code"
             )
             raise ValueError("lab_unit is required for laboratory codes reported in multiple units.")
         if plan_notes is not None and unit_row:
@@ -314,7 +313,7 @@ def _execute_raw_cohort_count(
         )
         params.append(req.condition_code.strip())
         if plan_notes is not None:
-            plan_notes.append(f"EXISTS diagnosis={req.condition_code.strip()} (any date)")
+            plan_notes.append("EXISTS diagnosis_filter (any date, parameterized)")
 
     if req.lab_code:
         op_sql = (req.lab_op or ComparisonOp.GT).value
@@ -334,9 +333,9 @@ def _execute_raw_cohort_count(
             lab_conds.append("o.observed_date >= fd.first_date")
         where_clauses.append(f"EXISTS (SELECT 1 FROM observations o WHERE {' AND '.join(lab_conds)})")
         if plan_notes is not None:
-            unit_part = f" {req.lab_unit.strip()}" if req.lab_unit else ""
+            unit_mode = "explicit_unit" if req.lab_unit else "omitted_unit"
             plan_notes.append(
-                f"EXISTS lab={req.lab_code.strip()} {op_sql} DECIMAL({req.lab_value}){unit_part} (temporal={req.temporal_rule.value})"
+                f"EXISTS laboratory_filter (op={op_sql}, DECIMAL(18,6), {unit_mode}, temporal={req.temporal_rule.value})"
             )
 
     cte_sql = f"WITH {', '.join(ctes)} " if ctes else ""
@@ -358,21 +357,22 @@ def run_safe_cohort_query(
     sig_payload = json.loads(req.model_dump_json(exclude={"session_id"}))
     query_sig = hashlib.sha256(json.dumps(sig_payload, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
-    active_filters = [
-        f"condition={req.condition_code.strip()}" if req.condition_code else None,
-        f"drug={req.generic_drug.strip().lower()}" if req.generic_drug else None,
-        f"min_age={req.min_age_at_first_drug}" if req.min_age_at_first_drug is not None else None,
-        (
-            f"lab={req.lab_code.strip()} {(req.lab_op or ComparisonOp.GT).value} {req.lab_value}"
-            + (f" {req.lab_unit.strip()}" if req.lab_unit else "")
+    # Privacy rule: NEVER log or reflect arbitrary researcher-supplied string filter values.
+    # Log only fixed allowlisted filter categories so accidental PII in filter fields cannot leak.
+    active_filter_types = [
+        name
+        for name, present in (
+            ("diagnosis", bool(req.condition_code)),
+            ("medication", bool(req.generic_drug)),
+            ("min_age_at_first_drug", req.min_age_at_first_drug is not None),
+            ("laboratory", bool(req.lab_code)),
+            ("temporal_rule", req.temporal_rule != TemporalRule.ANY),
         )
-        if req.lab_code
-        else None,
-        f"temporal={req.temporal_rule.value}" if req.temporal_rule != TemporalRule.ANY else None,
+        if present
     ]
-    filter_summary = ", ".join(f for f in active_filters if f)
+    filter_summary = ", ".join(active_filter_types)
     log.info(
-        "[QUERY STEP 1/6 RECEIVED] sig=%s | session=%s | validated_filters=[%s]",
+        "[QUERY STEP 1/6 RECEIVED] sig=%s | session=%s | filter_types=[%s]",
         query_sig,
         session_token,
         filter_summary,
@@ -450,7 +450,7 @@ def run_safe_cohort_query(
         total_ms,
     )
     execution_trace = [
-        {"step": 1, "stage": "Validate Request", "detail": f"Strict Pydantic schema & cross-field rules passed ({filter_summary})", "duration_ms": 0.0},
+        {"step": 1, "stage": "Validate Request", "detail": f"Strict Pydantic schema & cross-field rules passed (filter_types: {filter_summary})", "duration_ms": 0.0},
         {"step": 2, "stage": "Resolve Disclosure Policy", "detail": f"Enforced unified minimum floor >= {enforced_min} (max of 10, snapshot, runtime)", "duration_ms": pol_ms},
         {"step": 3, "stage": "Open Immutable Snapshot", "detail": f"Opened snapshot {run_id or 'published'} read-only (enable_external_access=false, lock_configuration=true)", "duration_ms": open_ms},
         {"step": 4, "stage": "Compile Parameterized SQL", "detail": plan_text, "duration_ms": 0.0},

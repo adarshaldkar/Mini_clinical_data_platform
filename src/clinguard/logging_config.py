@@ -19,15 +19,17 @@ from pathlib import Path
 
 _SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_CONTROL_RE = re.compile(r"[\r\n\x00-\x1f\x7f]+")
 
 
 class _PIIRedactingFilter(logging.Filter):
-    """Defense-in-depth log sanitizer scrubbing accidental SSN/email patterns."""
+    """Defense-in-depth log sanitizer scrubbing SSN/email patterns and CWE-117 control/newline injection."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
         clean = _SSN_RE.sub("[REDACTED_SSN]", msg)
         clean = _EMAIL_RE.sub("[REDACTED_EMAIL]", clean)
+        clean = _CONTROL_RE.sub(" ", clean)
         if clean != msg:
             record.msg = clean
             record.args = ()

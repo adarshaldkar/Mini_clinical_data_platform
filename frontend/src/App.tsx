@@ -76,6 +76,9 @@ export default function App() {
   const [queryLoading, setQueryLoading] = useState(false)
   const queryRequestId = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
+  const chatRequestId = useRef(0)
+  const chatAbortRef = useRef<AbortController | null>(null)
+  const formEditVersion = useRef(0)
   const [labResult, setLabResult] = useState<ValidationLabResult | null>(null)
   const [labError, setLabError] = useState<string | null>(null)
   const [labLoading, setLabLoading] = useState(false)
@@ -202,6 +205,21 @@ export default function App() {
     setQueryLoading(false)
   }
 
+  const cancelPendingChat = () => {
+    chatAbortRef.current?.abort()
+    chatAbortRef.current = null
+    chatRequestId.current += 1
+    setChatLoading(false)
+  }
+
+  const markManualFormEdit = () => {
+    formEditVersion.current += 1
+    setAiProposalKey(null)
+    if (chatLoading) {
+      cancelPendingChat()
+    }
+  }
+
   const executeQuery = async (payload: Record<string, unknown>, previewSnapshot: string, formKeySnapshot: string) => {
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -228,6 +246,7 @@ export default function App() {
       } catch {
         data = null
       }
+      if (reqId !== queryRequestId.current) return
       if (res.status >= 500) {
         setQueryError(
           res.status === 503
@@ -279,6 +298,9 @@ export default function App() {
 
   const resetToOfficialQuestion = () => {
     cancelPendingQuery()
+    cancelPendingChat()
+    formEditVersion.current += 1
+    setAiProposalKey(null)
     const p = manifest?.required_research_question?.parameters
     if (p) {
       setConditionCode(p.diagnosis_code)
@@ -300,20 +322,31 @@ export default function App() {
     const message = questionText.trim()
     if (!message || chatLoading) return
     clearAllFilters()
+    chatAbortRef.current?.abort()
+    const controller = new AbortController()
+    chatAbortRef.current = controller
+    const reqId = ++chatRequestId.current
+    const startFormVersion = formEditVersion.current
     const userTurn = { role: 'user' as const, content: message }
+    const nextHistory = chatTurns.slice(-8)
     setChatTurns((turns) => [...turns, userTurn])
     setChatLoading(true)
     setQuestionText('')
     try {
       const response = await fetch('/v1/assistant/interpret', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, history: chatTurns.slice(-8) }),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, history: nextHistory }),
+        signal: controller.signal,
       })
+      if (reqId !== chatRequestId.current) return
       const data = await response.json()
+      if (reqId !== chatRequestId.current) return
       if (!response.ok) throw new Error(data.detail || 'Local AI request failed.')
       const reply = String(data.message || 'Please clarify your question.')
       setChatTurns((turns) => [...turns, { role: 'assistant', content: reply }])
-      if (data.status === 'ready' && data.query) {
+      // Issue 8: Never let a late AI response overwrite filters edited by the researcher while waiting.
+      if (data.status === 'ready' && data.query && formEditVersion.current === startFormVersion) {
         const q = data.query
         const form: QueryFormState = {
           conditionCode: q.condition_code ?? '', genericDrug: q.generic_drug ?? '',
@@ -328,15 +361,21 @@ export default function App() {
         setAiProposalKey(JSON.stringify(form))
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Local AI request failed.'
-      setChatTurns((turns) => [...turns, { role: 'assistant', content: message }])
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (reqId !== chatRequestId.current) return
+      const errMsg = err instanceof Error ? err.message : 'Local AI request failed.'
+      setChatTurns((turns) => [...turns, { role: 'assistant', content: errMsg }])
     } finally {
-      setChatLoading(false)
+      if (reqId === chatRequestId.current) {
+        setChatLoading(false)
+      }
     }
   }
 
   const clearAllFilters = () => {
     cancelPendingQuery()
+    cancelPendingChat()
+    formEditVersion.current += 1
     setAiProposalKey(null)
     setConditionCode('')
     setGenericDrug('')
@@ -728,10 +767,11 @@ export default function App() {
             <label htmlFor="clinical-question" className="sr-only">Clinical question</label>
             <textarea id="clinical-question" value={questionText} disabled={chatLoading} maxLength={2000} onChange={(e) => { setQuestionText(e.target.value); clearAllFilters() }} rows={3} placeholder="How many patients with hypertension have taken metformin?" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
             <button type="button" onClick={interpretQuestion} disabled={chatLoading || !questionText.trim()} className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50">{chatLoading ? 'Thinking locally…' : 'Ask assistant'}</button>
-            <button type="button" onClick={() => { setChatTurns([]); setQuestionText(''); clearAllFilters() }} disabled={chatLoading} className="ml-2 rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-200 disabled:opacity-50">New conversation</button>
+            <button type="button" onClick={() => { cancelPendingChat(); setChatTurns([]); setQuestionText(''); clearAllFilters() }} className="ml-2 rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700">{chatLoading ? 'Cancel & Reset' : 'New conversation'}</button>
           </section>
           <form
             onSubmit={runCustomQuery}
+            onChange={markManualFormEdit}
             className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
