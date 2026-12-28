@@ -46,6 +46,7 @@ from clinguard.query import (
     run_safe_cohort_query,
 )
 from clinguard.validation_lab import run_validation_lab_suite
+from clinguard.chat_assistant import ChatRequest, ChatUnavailable, ask_ollama
 
 
 def _suppressed_response(min_cohort_size: int) -> JSONResponse:
@@ -146,6 +147,14 @@ def create_app(
         }
 
     router = APIRouter()
+
+    @router.post("/assistant/interpret")
+    def interpret_question(req: ChatRequest) -> Any:
+        try:
+            proposal = ask_ollama(req, load_terminology_metadata())
+            return proposal.model_dump(mode="json", exclude_none=True)
+        except ChatUnavailable:
+            raise HTTPException(status_code=503, detail="Local AI is unavailable or could not safely interpret this question. Check that Ollama and the configured model are running.")
 
     @router.get("/pipeline/status")
     def pipeline_status() -> dict[str, Any]:

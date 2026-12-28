@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from clinguard.chat_assistant import ChatRequest, validate_proposal
+from clinguard.chat_assistant import ChatRequest, check_explicit_terms, validate_proposal
 
 VOCAB = {"conditions": {"44054006": "Type 2 Diabetes"}, "verified_ingredients": ["metformin"], "labs": {"4548-4": {"name": "HbA1c"}}}
 
@@ -31,3 +31,10 @@ def test_chat_request_limits_conversation_and_rejects_extra_fields():
         ChatRequest(message="x", history=[{"role": "user", "content": "x"}] * 9)
     with pytest.raises(ValidationError):
         ChatRequest(message="x", sql="select *")
+
+
+def test_dropped_drug_or_unsupported_exclusion_never_produces_ready_query():
+    hypertension_vocab = {**VOCAB, "conditions": {"59621000": "Hypertension"}}
+    proposal = validate_proposal({"status": "ready", "message": "Review", "query": {"condition_code": "59621000"}}, hypertension_vocab)
+    assert check_explicit_terms(proposal, "Patients with hypertension taking metformin", hypertension_vocab).status == "clarification"
+    assert check_explicit_terms(proposal, "Patients with hypertension without diabetes", hypertension_vocab).status == "unsupported"

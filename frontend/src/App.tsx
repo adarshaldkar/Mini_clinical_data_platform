@@ -36,7 +36,6 @@ import {
   validateQueryForm,
   type QueryFormState,
 } from './queryHelpers'
-import { interpretClinicalQuestion } from './questionInterpreter'
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -81,7 +80,8 @@ export default function App() {
   const [labError, setLabError] = useState<string | null>(null)
   const [labLoading, setLabLoading] = useState(false)
   const [questionText, setQuestionText] = useState('')
-  const [questionMessage, setQuestionMessage] = useState('')
+  const [chatTurns, setChatTurns] = useState<{ role: 'user' | 'assistant'; content: string }[]>([])
+  const [chatLoading, setChatLoading] = useState(false)
 
   const runValidationLab = async () => {
     setLabLoading(true)
@@ -289,36 +289,40 @@ export default function App() {
     setSubmittedFormKey(null)
   }
 
-  const interpretQuestion = () => {
-    const normalize = (s: string) => s.toLowerCase().replace(/[?,]/g, '').replace(/\.$/, '').replace(/\s+/g, ' ').trim()
-    const input = normalize(questionText)
-    const p = manifest?.required_research_question?.parameters
-    const officialText = normalize(official?.question ?? '')
-    const challengeText = normalize('How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?')
-    const matchesChallenge = p && p.diagnosis_code === '44054006' && p.ingredient === 'metformin' &&
-      p.minimum_age_at_first_medication === 18 && p.lab_code === '4548-4' && p.lab_unit === '%' &&
-      p.lab_operator === '>' && Number(p.lab_threshold) === 5.7 && p.temporal_relation === 'lab_after_first_drug'
-    if (input && p && ((officialText && input === officialText) || (matchesChallenge && input === challengeText))) {
-      resetToOfficialQuestion()
-      setQuestionMessage('Question recognized. Review the filters and preview below, then select Run Safe Aggregate Query.')
-      return
-    }
-    const parsed = interpretClinicalQuestion(questionText, terminology)
-    if (parsed) {
-      clearAllFilters()
-      setConditionCode(parsed.conditionCode)
-      setGenericDrug(parsed.genericDrug)
-      setLabCode(parsed.labCode)
-      setLabUnit(parsed.labUnit)
-      setLabOp(parsed.labOp)
-      setLabValue(parsed.labValue)
-      setMinAge(parsed.minAge)
-      setTemporalRule(parsed.temporalRule)
-      setQuestionMessage('Question recognized. Review the filters and preview below, then select Run Safe Aggregate Query.')
-      return
-    }
+  const interpretQuestion = async () => {
+    const message = questionText.trim()
+    if (!message || chatLoading) return
     clearAllFilters()
-    setQuestionMessage('I could not safely interpret that question. Try the examples above, or use the filters below. Unsupported extra conditions or timing are not ignored.')
+    const userTurn = { role: 'user' as const, content: message }
+    setChatTurns((turns) => [...turns, userTurn])
+    setChatLoading(true)
+    setQuestionText('')
+    try {
+      const response = await fetch('/v1/assistant/interpret', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, history: chatTurns.slice(-8) }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Local AI request failed.')
+      const reply = String(data.message || 'Please clarify your question.')
+      setChatTurns((turns) => [...turns, { role: 'assistant', content: reply }])
+      if (data.status === 'ready' && data.query) {
+        const q = data.query
+        setConditionCode(q.condition_code ?? '')
+        setGenericDrug(q.generic_drug ?? '')
+        setLabCode(q.lab_code ?? '')
+        setLabUnit(q.lab_unit ?? '')
+        setLabOp(q.lab_op ?? '>')
+        setLabValue(q.lab_value == null ? '' : String(q.lab_value))
+        setMinAge(q.min_age_at_first_drug == null ? '' : String(q.min_age_at_first_drug))
+        setTemporalRule(q.temporal_rule ?? 'any')
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Local AI request failed.'
+      setChatTurns((turns) => [...turns, { role: 'assistant', content: message }])
+    } finally {
+      setChatLoading(false)
+    }
   }
 
   const clearAllFilters = () => {
@@ -707,12 +711,13 @@ export default function App() {
       {tab === 'query' && (
         <div className="grid gap-6 lg:grid-cols-5">
           <section className="space-y-3 rounded-2xl border border-teal-500/30 bg-slate-900/70 p-6 lg:col-span-5">
-            <h2 className="text-base font-semibold text-white">Ask a clinical question</h2>
-            <p className="text-sm text-slate-400">Supported examples: “How many patients have hypertension and take metformin?” or “How many patients have lab 4548-4 above 6.5 %?” You can also enter the exact official question. Review filters before running; unsupported questions are rejected.</p>
+            <h2 className="text-base font-semibold text-white">Ask the local AI research assistant</h2>
+            <p className="text-sm text-slate-400">Your question is processed by local Ollama. Review the proposed filters below before running. Unsupported or ambiguous criteria require clarification; avoid entering patient identifiers.</p>
+            <div className="space-y-2" aria-live="polite">{chatTurns.map((turn, index) => <div key={index} className={`rounded-lg px-3 py-2 text-sm ${turn.role === 'user' ? 'bg-slate-800 text-white' : 'bg-teal-950/50 text-teal-100'}`}><strong>{turn.role === 'user' ? 'You' : 'Assistant'}:</strong> {turn.content}</div>)}</div>
             <label htmlFor="clinical-question" className="sr-only">Clinical question</label>
-            <textarea id="clinical-question" value={questionText} onChange={(e) => { setQuestionText(e.target.value); setQuestionMessage(''); clearAllFilters() }} rows={3} placeholder="How many patients have hypertension?" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
-            <button type="button" onClick={interpretQuestion} className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-400">Review question</button>
-            {questionMessage && <p role="status" className="text-sm text-slate-200">{questionMessage}</p>}
+            <textarea id="clinical-question" value={questionText} disabled={chatLoading} maxLength={2000} onChange={(e) => { setQuestionText(e.target.value); clearAllFilters() }} rows={3} placeholder="How many patients with hypertension have taken metformin?" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+            <button type="button" onClick={interpretQuestion} disabled={chatLoading || !questionText.trim()} className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-400 disabled:opacity-50">{chatLoading ? 'Thinking locally…' : 'Ask assistant'}</button>
+            <button type="button" onClick={() => { setChatTurns([]); setQuestionText(''); clearAllFilters() }} disabled={chatLoading} className="ml-2 rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-200 disabled:opacity-50">New conversation</button>
           </section>
           <form
             onSubmit={runCustomQuery}
