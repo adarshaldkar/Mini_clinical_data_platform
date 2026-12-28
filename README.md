@@ -2,7 +2,7 @@
 
 ## Local AI research assistant
 
-The Cohort Explorer includes an optional local Ollama assistant. Install and start Ollama with the `llama3.2:latest` model available (`ollama list`); set `CLINGUARD_OLLAMA_MODEL` if you use a different locally installed model. Restart the ClinGuard API after setting environment variables. Ollama listens on `127.0.0.1:11434`; the API sends the question and public terminology mappings to that local service, not the clinical rows or an external AI provider.
+The Cohort Explorer includes an optional local Ollama assistant. Install and start Ollama with the `llama3.2:latest` model available (`ollama list`); set `CLINGUARD_OLLAMA_MODEL` if you use a different locally installed model. Restart the ClinGuard API after setting environment variables. Ollama defaults to `127.0.0.1:11434`; set `CLINGUARD_OLLAMA_URL` to a different local HTTP origin if needed. the API sends the question and public terminology mappings to that local service, not the clinical rows or an external AI provider.
 
 Ask a research question, inspect the proposed structured filters and preview, then click **Run Safe Aggregate Query**. The count is computed by DuckDB through the existing disclosure gate, not invented by the model. The assistant supports only the engine's available combinations (one diagnosis, one drug, one lab threshold, minimum age at first drug, and supported timing rules). It should ask for clarification or refuse unsupported requests. The model can still misunderstand or omit details: users must review every proposed filter. Avoid entering patient identifiers; the project is a synthetic-data research prototype. The first model request may take longer while the model loads.
 
@@ -105,3 +105,11 @@ Built and verified using the synthetic **Coherent Data Set** (MITRE, [CC BY 4.0]
 - [`docs/phases.md`](docs/phases.md) — Phase-by-phase build log & live final rehearsal checklist
 - [`docs/dataset-profile.md`](docs/dataset-profile.md) — Verified PII-safe official dataset profile
 - [`reports/evidence_manifest.json`](reports/evidence_manifest.json) & [`reports/quality_summary.json`](reports/quality_summary.json) — Freshly regenerated post-fix evidence reports
+
+### Disclosure controls and limitations
+
+Cohort counts below 10 are withheld. A persistent SQLite ledger in the private directory also blocks a proposed count when it differs by 1–9 from any previously released cohort count, across sessions, API workers, and restarts. The ledger serializes competing requests and fails closed when unavailable or full (`CLINGUARD_MAX_DISCLOSURE_RELEASES`, default 10000). Protect and back up this private ledger with the private snapshot; deleting, rolling it back, or using a different private directory resets its history. Counts disclosed before the ledger existed are not recorded automatically. The server will conservatively withhold some harmless queries.
+
+This is a pairwise heuristic, **not a guarantee against differencing or composition attacks**: equal counts, combinations of multiple released values, metadata and previously released information can still leak information. Catalog entries do not include exact counts and the API manifest omits cohort funnel counts, but other dataset summaries and local files can reveal aggregate information. Production deployment requires authenticated access, protection of all output channels, durable centralized accounting, and a formally reviewed disclosure-control strategy such as differential privacy. The local CLI and generated files are for trusted operators and are not protected by this API ledger.
+
+The configured examples for the local AI are in `mappings/assistant_examples.json`. They are illustrative, not answers. Always review the proposed filters.

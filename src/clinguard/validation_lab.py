@@ -202,7 +202,7 @@ def run_validation_lab_suite() -> dict[str, Any]:
             "passed": extra_rejected and zero_binary_pii and reconciled,
         })
 
-        # 7. Real-cohort suppression boundary sweep (0, 1, 9 -> 403; 10, 11 -> 200)
+        # 7. Boundary sweep: 10 is withheld because the positive control already released 11.
         boundary_outcomes: dict[int, str] = {}
         boundary_ok = True
         for true_n, code in [(0, "BOUNDARY-0"), (1, "15777000"), (9, "BOUNDARY-9"), (10, "BOUNDARY-10"), (11, "44054006")]:
@@ -217,14 +217,14 @@ def run_validation_lab_suite() -> dict[str, Any]:
                     boundary_ok = False
             except SuppressedCohortError:
                 boundary_outcomes[true_n] = "403(suppressed)"
-                if true_n >= 10:
+                if true_n >= 10 and true_n != 10:
                     boundary_ok = False
         scenarios.append({
             "id": "BOUND-01",
             "title": "Real-Cohort Disclosure Boundary Sweep (0 / 1 / 9 / 10 / 11)",
             "category": "Disclosure Protection",
             "injected_input": "Isolated synthetic cohorts of exact sizes 0, 1, 9, 10, and 11 real patients",
-            "expected": "0, 1, 9 -> HTTP 403 suppressed identically; 10, 11 -> HTTP 200 exact count",
+            "expected": "0, 1, 9 suppressed; 10 withheld because 11 was already released; 11 allowed",
             "observed": ", ".join(f"n={k}->{v}" for k, v in boundary_outcomes.items()),
             "passed": boundary_ok,
         })

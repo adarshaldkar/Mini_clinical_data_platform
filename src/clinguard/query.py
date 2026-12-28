@@ -5,8 +5,8 @@ Controls:
 - Hardened read-only DuckDB connection: `enable_external_access = false`, `lock_configuration = true`.
 - Unified effective suppression policy: `max(10, snapshot_min_cohort_size, runtime_min_cohort_size)`
   applied consistently across queries, catalog, manifest disclosures, and CLI (BUG-04).
-- Opaque SHA-256 session tokens with bounded memory (`MAX_SESSIONS=256`, `MAX_AUDIT_EVENTS=500`)
-  — zero raw client session identifiers stored or reflected (BUG-03).
+- Opaque session tokens and bounded audit events, with no raw client session identifiers reflected.
+- Persistent, serialized pairwise disclosure ledger across sessions and process restarts.
 - Strict cross-field query validation rejecting orphan `lab_value`/`lab_unit`/`lab_op`,
   missing `lab_value`, missing `generic_drug`, or invalid temporal combinations with 422 (BUG-09).
 - Aggregate distinct-patient counts ONLY; exact `DECIMAL(18, 6)` comparisons; single disclosure gate.
@@ -21,7 +21,6 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections import OrderedDict
 from datetime import datetime, timezone
 from decimal import Decimal
 from enum import Enum
@@ -123,31 +122,27 @@ class CohortQueryRequest(BaseModel):
 
 
 class SuppressedCohortError(Exception):
-    """Raised when a query count falls below the effective minimum disclosure threshold."""
+    """Raised when a count is withheld by the disclosure policy."""
 
     def __init__(self, min_cohort_size: int) -> None:
-        super().__init__("Cohort count is below minimum disclosure threshold.")
+        super().__init__("Cohort count withheld by disclosure policy.")
         self.min_cohort_size = min_cohort_size
 
 
-_MAX_SESSIONS = max(1, int(os.getenv("CLINGUARD_MAX_SESSIONS", "256")))
-_MAX_SESSION_HISTORY = max(1, int(os.getenv("CLINGUARD_MAX_SESSION_HISTORY", "25")))
 _MAX_AUDIT_EVENTS = max(1, int(os.getenv("CLINGUARD_MAX_AUDIT_EVENTS", "500")))
 
 _AUDIT_LOCK = threading.Lock()
-_SESSION_HISTORY: OrderedDict[str, list[tuple[str, int]]] = OrderedDict()
 _AUDIT_EVENTS: list[dict[str, Any]] = []
 
 
 def _opaque_session_token(raw_session_id: str) -> str:
-    """Convert any caller-provided session identifier into an opaque non-reversible token (BUG-03)."""
+    """Convert the caller session identifier into an opaque audit token."""
     digest = hashlib.sha256(f"clinguard_session|{raw_session_id}".encode("utf-8")).hexdigest()[:16]
     return f"S_{digest}"
 
 
 def reset_audit_state() -> None:
     with _AUDIT_LOCK:
-        _SESSION_HISTORY.clear()
         _AUDIT_EVENTS.clear()
 
 
@@ -180,34 +175,6 @@ def _record_audit(
         )
         if len(_AUDIT_EVENTS) > _MAX_AUDIT_EVENTS:
             del _AUDIT_EVENTS[: len(_AUDIT_EVENTS) - _MAX_AUDIT_EVENTS]
-
-
-def _check_differencing(session_token: str, query_sig: str, count: int, min_size: int) -> tuple[bool, str]:
-    """Warn if another distinct permitted query in the same session differs by 1..min_size-1 patients."""
-    with _AUDIT_LOCK:
-        if session_token in _SESSION_HISTORY:
-            _SESSION_HISTORY.move_to_end(session_token)
-            history = _SESSION_HISTORY[session_token]
-        else:
-            if len(_SESSION_HISTORY) >= _MAX_SESSIONS:
-                _SESSION_HISTORY.popitem(last=False)
-            history = []
-            _SESSION_HISTORY[session_token] = history
-
-        for prev_sig, prev_count in history[-_MAX_SESSION_HISTORY:]:
-            diff = abs(count - prev_count)
-            if prev_sig != query_sig and 0 < diff < min_size:
-                history.append((query_sig, count))
-                if len(history) > _MAX_SESSION_HISTORY:
-                    del history[:-_MAX_SESSION_HISTORY]
-                return (
-                    True,
-                    f"Potential differencing risk: count differs by fewer than {min_size} patients from a recent session query.",
-                )
-        history.append((query_sig, count))
-        if len(history) > _MAX_SESSION_HISTORY:
-            del history[:-_MAX_SESSION_HISTORY]
-        return (False, "")
 
 
 class DisclosureLedgerError(Exception):
@@ -296,12 +263,14 @@ def resolve_effective_min_cohort_size(db_path: Path, runtime_min: int | None = N
     return max(HARD_MIN_COHORT_FLOOR, snapshot_val, runtime_val)
 
 
-def _execute_raw_cohort_count(
+def _compile_raw_cohort_query(
     con: duckdb.DuckDBPyConnection,
     req: CohortQueryRequest,
     plan_notes: list[str] | None = None,
-) -> int:
-    """Compile strictly parameterized DuckDB SQL from validated allowlisted filters."""
+    *,
+    return_keys: bool = False,
+) -> tuple[str, list[Any]]:
+    """Compile the same parameterized filters for counts and internal membership."""
     params: list[Any] = []
     ctes: list[str] = []
     where_clauses: list[str] = []
@@ -394,9 +363,15 @@ def _execute_raw_cohort_count(
 
     cte_sql = f"WITH {', '.join(ctes)} " if ctes else ""
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-    sql = f"{cte_sql}SELECT COUNT(DISTINCT p.patient_key) FROM {from_sql} {where_sql}"
+    selection = "DISTINCT p.patient_key" if return_keys else "COUNT(DISTINCT p.patient_key)"
+    sql = f"{cte_sql}SELECT {selection} FROM {from_sql} {where_sql}"
     if plan_notes is not None:
         plan_notes.append(f"bound_params={len(params)} (zero raw SQL interpolation)")
+    return sql, params
+
+
+def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRequest, plan_notes: list[str] | None = None) -> int:
+    sql, params = _compile_raw_cohort_query(con, req, plan_notes)
     return int(con.execute(sql, params).fetchone()[0])
 
 
@@ -535,73 +510,11 @@ def _compute_internal_cohort_count(db_path: Path, req: CohortQueryRequest) -> in
 
 
 def _compute_internal_cohort_keys(db_path: Path, req: CohortQueryRequest) -> set[str]:
-    """Authorized internal-only helper returning qualifying patient_key set for differential membership parity."""
+    """Internal membership check using exactly the same compiled filters as counts."""
     con = open_hardened_readonly(db_path)
     try:
-        params: list[Any] = []
-        ctes: list[str] = []
-        where_clauses: list[str] = []
-
-        if req.generic_drug:
-            drug_clean = req.generic_drug.strip().lower()
-            ctes.append(
-                """
-                first_drug AS (
-                    SELECT
-                        m.patient_key,
-                        MIN(m.start_date) AS first_date,
-                        ARG_MIN(m.age_at_start_years, m.start_date) AS age_at_first_drug
-                    FROM medications m
-                    JOIN medication_ingredients mi ON mi.medication_key = m.event_key
-                    WHERE mi.ingredient_name = ?
-                    GROUP BY m.patient_key
-                )
-                """
-            )
-            params.append(drug_clean)
-            from_sql = "patients p JOIN first_drug fd ON p.patient_key = fd.patient_key"
-            where_clauses.append(
-                "NOT EXISTS (SELECT 1 FROM first_exposure_uncertainty u WHERE u.patient_key = p.patient_key AND u.ingredient_name IN (?, '*'))"
-            )
-            params.append(drug_clean)
-            if req.min_age_at_first_drug is not None:
-                where_clauses.append("fd.age_at_first_drug >= ?")
-                params.append(int(req.min_age_at_first_drug))
-        else:
-            from_sql = "patients p"
-
-        if req.condition_code:
-            where_clauses.append(
-                "EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)"
-            )
-            params.append(req.condition_code.strip())
-
-        if req.excluded_condition_code:
-            where_clauses.append("NOT EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)")
-            params.append(req.excluded_condition_code.strip())
-
-        if req.lab_code:
-            op_sql = (req.lab_op or ComparisonOp.GT).value
-            lab_conds = [
-                "o.patient_key = p.patient_key",
-                "o.loinc_code = ?",
-                "o.value_kind = 'numeric'",
-                f"o.numeric_value {op_sql} CAST(? AS DECIMAL(18, 6))",
-            ]
-            params.extend([req.lab_code.strip(), str(req.lab_value)])
-            if req.lab_unit:
-                lab_conds.append("LOWER(o.canonical_unit) = LOWER(?)")
-                params.append(req.lab_unit.strip())
-            if req.temporal_rule == TemporalRule.LAB_AFTER_FIRST_DRUG:
-                lab_conds.append("o.observed_date > fd.first_date")
-            elif req.temporal_rule == TemporalRule.LAB_ON_OR_AFTER_FIRST_DRUG:
-                lab_conds.append("o.observed_date >= fd.first_date")
-            where_clauses.append(f"EXISTS (SELECT 1 FROM observations o WHERE {' AND '.join(lab_conds)})")
-
-        cte_sql = f"WITH {', '.join(ctes)} " if ctes else ""
-        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-        sql = f"{cte_sql}SELECT DISTINCT p.patient_key FROM {from_sql} {where_sql}"
-        return {r[0] for r in con.execute(sql, params).fetchall()}
+        sql, params = _compile_raw_cohort_query(con, req, return_keys=True)
+        return {row[0] for row in con.execute(sql, params).fetchall()}
     finally:
         con.close()
 

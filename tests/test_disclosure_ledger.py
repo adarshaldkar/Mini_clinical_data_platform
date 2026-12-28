@@ -37,3 +37,9 @@ def test_ledger_capacity_fails_closed(tmp_path: Path, monkeypatch):
     assert _reserve_disclosure(snapshot, 'a', 100, 10)
     with pytest.raises(DisclosureLedgerError):
         _reserve_disclosure(snapshot, 'b', 200, 10)
+
+
+def test_floor_ten_allowed_then_eleven_blocked(tmp_path: Path):
+    snapshot = tmp_path / "snapshot.duckdb"
+    assert _reserve_disclosure(snapshot, "ten", 10, 10)
+    assert not _reserve_disclosure(snapshot, "eleven", 11, 10)

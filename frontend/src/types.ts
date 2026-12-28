@@ -106,9 +106,9 @@ export interface ResearchAnswer {
 }
 
 export interface Catalog {
-  conditions: { code: string; label: string; patients: number }[]
-  drugs: { ingredient: string; patients: number }[]
-  labs: { code: string; label: string; unit: string; patients: number }[]
+  conditions: { code: string; label: string; patients?: number }[]
+  drugs: { ingredient: string; patients?: number }[]
+  labs: { code: string; label: string; unit: string; patients?: number }[]
 }
 
 export interface TerminologyMeta {

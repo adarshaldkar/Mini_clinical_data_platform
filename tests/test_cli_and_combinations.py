@@ -159,9 +159,9 @@ def test_all_eight_query_modes_combo_1043563_and_invalid_combinations(tmp_path: 
 
     # 1. Diagnosis only (14 + 1 counterex = 15)
     assert client.post("/api/v1/cohorts/count", json={"condition_code": "44054006"}).json()["patient_count"] == 15
-    # 2. Drug only: metformin = 21, saxagliptin (combo 1043563!) = 10
-    assert client.post("/api/v1/cohorts/count", json={"generic_drug": "metformin"}).json()["patient_count"] == 21
-    assert client.post("/api/v1/cohorts/count", json={"generic_drug": "saxagliptin"}).json()["patient_count"] == 10
+    # 2. Drug-only counts 21 and 10 are withheld: both are close to released 15.
+    assert client.post("/api/v1/cohorts/count", json={"generic_drug": "metformin"}).status_code == 403
+    assert client.post("/api/v1/cohorts/count", json={"generic_drug": "saxagliptin"}).status_code == 403
     # 3. Lab only (15 patients with HbA1c > 5.7)
     assert client.post("/api/v1/cohorts/count", json={"lab_code": "4548-4", "lab_op": ">", "lab_value": "5.7"}).json()["patient_count"] == 15
     # 4. Diagnosis + drug
@@ -172,8 +172,8 @@ def test_all_eight_query_modes_combo_1043563_and_invalid_combinations(tmp_path: 
     assert client.post("/api/v1/cohorts/count", json={"generic_drug": "metformin", "lab_code": "4548-4", "lab_value": "5.7"}).json()["patient_count"] == 15
     # 7. Diagnosis + drug + lab
     assert client.post("/api/v1/cohorts/count", json={"condition_code": "44054006", "generic_drug": "metformin", "lab_code": "4548-4", "lab_value": "5.7"}).json()["patient_count"] == 15
-    # 8. Mandatory full query (age >= 18 at first drug + strictly later day -> 14; ALT-COUNTEREX excluded!)
-    assert client.get("/api/v1/cohorts/metformin-hba1c").json()["patient_count"] == 14
+    # 8. Mandatory full query is withheld because its count is close to released 15.
+    assert client.get("/api/v1/cohorts/metformin-hba1c").status_code == 403
 
     # Invalid query combinations -> HTTP 422
     invalid_payloads = [

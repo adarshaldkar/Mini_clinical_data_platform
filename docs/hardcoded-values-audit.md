@@ -37,8 +37,8 @@
 | Finding | Location | Effect / recommendation |
 | --- | --- | --- |
 | Clinical examples and codes in the model prompt | `src/clinguard/chat_assistant.py` (`system` prompt) | Fixed few-shot examples can influence interpretation. They do not substitute a patient count, but can bias an AI proposal. Keep review and validation; consider versioned, configurable examples and broader evaluation. |
-| Fixed Ollama endpoint | `src/clinguard/chat_assistant.py` (`127.0.0.1:11434`) | The model and timeout are configurable, but the service URL is not. Moving Ollama requires a code change. |
-| Fixed dashboard session identity | `frontend/src/App.tsx` and `src/clinguard/chat_assistant.py` (`dashboard_researcher`) | All dashboard users share a session history. The API also accepts client-supplied session IDs; this is not an authenticated identity or reliable protection against differencing. |
+| Ollama endpoint | `src/clinguard/chat_assistant.py` | Default is local; `CLINGUARD_OLLAMA_URL` permits a different local HTTP origin. |
+| Session identity | `src/clinguard/query.py` | Client session IDs remain optional and unauthenticated; the persistent pairwise disclosure gate is global and does not rely on them. |
 | Fixed synthetic validation data and suppression example | `src/clinguard/validation_lab.py`, `frontend/src/App.tsx` | Intentional demo/test examples, not measured production data. The placeholder `NONEXISTENT-999` assumes it will not match a real code. |
 | Hard minimum disclosure threshold | `src/clinguard/config.py` | Intentional problem requirement; configuration can increase but not decrease the floor of 10. |
 | Dates, numeric precision and age limits | `src/clinguard/normalize.py`, `src/clinguard/query.py`, frontend validation | Explicit validation policies; changes require coordinated review so layers remain consistent. |
@@ -46,9 +46,9 @@
 
 ### Code quality and remaining risks
 
-- The differencing detector warns after releasing a count; it is not a guarantee against inference from related queries. History is bounded, in memory, and keyed by a client-supplied session. Production privacy would need a separately designed and validated disclosure control.
+- A persistent global pairwise check blocks counts close to previously released counts. This is not a guarantee against inference from combinations, equal counts, other channels, or disclosures predating the ledger; production requires separately reviewed disclosure controls.
 - Natural-language grounding relies on regular expressions and model proposals, so it can reject valid wording or misunderstand a question. Users must review filters. Exclusion recognition is limited to an explicit terminal diagnosis phrase, and follow-up questions after an exclusion require a fresh conversation.
-- `pipeline.py` and `App.tsx` are large files (about 1,671 and 1,374 lines at this review). Separating ingestion stages and UI components would improve maintainability and make changes easier to review. SQL for count and internal membership is duplicated in `query.py`, creating a risk of drift.
+- `pipeline.py` and `App.tsx` are large files (about 1,671 and 1,374 lines at this review). Separating ingestion stages and UI components would improve maintainability and make changes easier to review. Count and internal membership queries now share the same SQL compiler.
 - The frontend has TypeScript build checking but no lint or test script in `frontend/package.json`; the old pattern interpreter in `frontend/src/questionInterpreter.ts` appears unused by the current UI. Confirm before removal.
 - Earlier numerical claims in this document describe previous runs, not proof that the current working tree passed those checks. Rerun checks before relying on them.
 
@@ -57,3 +57,9 @@
 - `pytest -q`: **113 passed**, with one Starlette TestClient/httpx deprecation warning.
 - Frontend `npm run build`: passed after the chatbot changes; Vite reported a bundle-size warning.
 - These checks do not prove clinical correctness or protection against query differencing.
+
+## Subsequent changes
+
+The Ollama origin is configurable using `CLINGUARD_OLLAMA_URL` and is restricted to local HTTP addresses. Prompt examples moved to `mappings/assistant_examples.json`; they remain fixed examples by design. The dashboard no longer specifies a shared session ID for queries. Intentional constants, synthetic validation examples, and policy constraints remain.
+
+The API now uses a persistent private cross-session ledger to withhold counts within the disclosure floor of a previous released count. This is a conservative pairwise heuristic, not complete protection against composition or metadata disclosure. The API catalog and manifest omit exact cohort counts that could bypass that check. See README for storage and operational limits.

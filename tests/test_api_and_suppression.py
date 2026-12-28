@@ -64,6 +64,9 @@ def test_api_suppression_422_redaction_differencing_and_security(tmp_path: Path)
     assert client.get("/v1/quality/summary").json()["reconciliation"]["observations"]["reconciled"] is True
     manifest = client.get("/v1/reports/manifest").json()
     assert manifest["manifest_type"] == "clinguard.reproducible_evidence_manifest.v1"
+    question = manifest["required_research_question"]
+    assert "patient_count" not in question["result"]
+    assert all("patient_count" not in stage for stage in question["stage_funnel"])
 
     # Official research question returns 11 (>= 10 allowed!)
     rq = client.get("/v1/cohorts/metformin-hba1c")
@@ -129,6 +132,7 @@ def test_api_suppression_422_redaction_differencing_and_security(tmp_path: Path)
 
     # Catalog never exposes rare codes (< 10 patients)
     cat = client.get("/v1/metadata/catalog").json()
+    assert all("patients" not in entry for entries in cat.values() for entry in entries)
     assert "44054006" in {c["code"] for c in cat["conditions"]}
     assert "15777000" not in {c["code"] for c in cat["conditions"]}
 

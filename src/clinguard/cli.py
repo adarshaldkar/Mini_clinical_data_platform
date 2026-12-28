@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             res = run_safe_cohort_query(snap_path, get_required_research_question(cfg.mappings_dir), min_cohort_size=eff_min)
             print(f"\nOfficial Research Question Answer: {res['patient_count']} distinct patients")
         except SuppressedCohortError:
-            print(f"\nOfficial Research Question Answer: SUPPRESSED (< {eff_min})")
+            print("\nOfficial Research Question Answer: SUPPRESSED (disclosure policy)")
         return 0
 
     if args.command == "query-required":
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(res, indent=2))
             return 0
         except SuppressedCohortError as exc:
-            print(json.dumps({"status": "suppressed", "reason": "cohort_below_minimum", "min_cohort_size": exc.min_cohort_size}))
+            print(json.dumps({"status": "suppressed", "reason": "disclosure_policy", "min_cohort_size": exc.min_cohort_size}))
             return 1
 
     if args.command == "verify-oracle":

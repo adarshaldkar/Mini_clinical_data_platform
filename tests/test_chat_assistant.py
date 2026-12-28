@@ -145,3 +145,20 @@ def test_chat_api_displays_lab_threshold_without_scientific_notation(tmp_path, m
     response = client.post("/v1/assistant/interpret", json={"message": "Cholesterol above 200 mg/dL"})
     assert response.status_code == 200
     assert response.json()["query"]["lab_value"] == "200"
+
+
+def test_ollama_url_is_configurable_but_must_remain_local(monkeypatch):
+    monkeypatch.setenv("CLINGUARD_OLLAMA_URL", "http://example.com:11434")
+    with pytest.raises(ChatUnavailable):
+        ask_ollama(ChatRequest(message="Patients taking metformin"), VOCAB)
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self, size):
+            return json.dumps({"message": {"content": json.dumps({"status": "ready", "message": "review", "query": {"generic_drug": "metformin"}})}}).encode()
+    def fake_open(request, timeout):
+        assert request.full_url == "http://localhost:12345/api/chat"
+        return Response()
+    monkeypatch.setenv("CLINGUARD_OLLAMA_URL", "http://localhost:12345")
+    monkeypatch.setattr("clinguard.chat_assistant.urllib.request.urlopen", fake_open)
+    assert ask_ollama(ChatRequest(message="Patients taking metformin"), VOCAB).status == "ready"
