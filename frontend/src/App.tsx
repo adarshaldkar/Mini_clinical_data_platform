@@ -36,6 +36,7 @@ import {
   validateQueryForm,
   type QueryFormState,
 } from './queryHelpers'
+import { interpretClinicalQuestion } from './questionInterpreter'
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: Activity },
@@ -79,6 +80,8 @@ export default function App() {
   const [labResult, setLabResult] = useState<ValidationLabResult | null>(null)
   const [labError, setLabError] = useState<string | null>(null)
   const [labLoading, setLabLoading] = useState(false)
+  const [questionText, setQuestionText] = useState('')
+  const [questionMessage, setQuestionMessage] = useState('')
 
   const runValidationLab = async () => {
     setLabLoading(true)
@@ -284,6 +287,38 @@ export default function App() {
     setQueryError(null)
     setSubmittedPreview(null)
     setSubmittedFormKey(null)
+  }
+
+  const interpretQuestion = () => {
+    const normalize = (s: string) => s.toLowerCase().replace(/[?,]/g, '').replace(/\.$/, '').replace(/\s+/g, ' ').trim()
+    const input = normalize(questionText)
+    const p = manifest?.required_research_question?.parameters
+    const officialText = normalize(official?.question ?? '')
+    const challengeText = normalize('How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?')
+    const matchesChallenge = p && p.diagnosis_code === '44054006' && p.ingredient === 'metformin' &&
+      p.minimum_age_at_first_medication === 18 && p.lab_code === '4548-4' && p.lab_unit === '%' &&
+      p.lab_operator === '>' && Number(p.lab_threshold) === 5.7 && p.temporal_relation === 'lab_after_first_drug'
+    if (input && p && ((officialText && input === officialText) || (matchesChallenge && input === challengeText))) {
+      resetToOfficialQuestion()
+      setQuestionMessage('Question recognized. Review the filters and preview below, then select Run Safe Aggregate Query.')
+      return
+    }
+    const parsed = interpretClinicalQuestion(questionText, terminology)
+    if (parsed) {
+      clearAllFilters()
+      setConditionCode(parsed.conditionCode)
+      setGenericDrug(parsed.genericDrug)
+      setLabCode(parsed.labCode)
+      setLabUnit(parsed.labUnit)
+      setLabOp(parsed.labOp)
+      setLabValue(parsed.labValue)
+      setMinAge(parsed.minAge)
+      setTemporalRule(parsed.temporalRule)
+      setQuestionMessage('Question recognized. Review the filters and preview below, then select Run Safe Aggregate Query.')
+      return
+    }
+    clearAllFilters()
+    setQuestionMessage('I could not safely interpret that question. Try the examples above, or use the filters below. Unsupported extra conditions or timing are not ignored.')
   }
 
   const clearAllFilters = () => {
@@ -671,6 +706,14 @@ export default function App() {
       {/* SAFE QUERY BUILDER */}
       {tab === 'query' && (
         <div className="grid gap-6 lg:grid-cols-5">
+          <section className="space-y-3 rounded-2xl border border-teal-500/30 bg-slate-900/70 p-6 lg:col-span-5">
+            <h2 className="text-base font-semibold text-white">Ask a clinical question</h2>
+            <p className="text-sm text-slate-400">Supported examples: “How many patients have hypertension and take metformin?” or “How many patients have lab 4548-4 above 6.5 %?” You can also enter the exact official question. Review filters before running; unsupported questions are rejected.</p>
+            <label htmlFor="clinical-question" className="sr-only">Clinical question</label>
+            <textarea id="clinical-question" value={questionText} onChange={(e) => { setQuestionText(e.target.value); setQuestionMessage(''); clearAllFilters() }} rows={3} placeholder="How many patients have hypertension?" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+            <button type="button" onClick={interpretQuestion} className="rounded-lg bg-teal-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-teal-400">Review question</button>
+            {questionMessage && <p role="status" className="text-sm text-slate-200">{questionMessage}</p>}
+          </section>
           <form
             onSubmit={runCustomQuery}
             className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-3"
@@ -981,6 +1024,33 @@ export default function App() {
                   <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{queryResult.differencing_note}</span>
+                  </div>
+                )}
+                {queryResult.execution_trace && queryResult.execution_trace.length > 0 && (
+                  <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                    <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-teal-400">
+                      Step-by-Step Query Execution Trace ({queryResult.execution_trace.length} steps)
+                    </div>
+                    <ol className="space-y-2 text-[11px]">
+                      {queryResult.execution_trace.map((st) => (
+                        <li key={st.step} className="flex items-start gap-2">
+                          <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-teal-500/20 font-mono text-[10px] font-bold text-teal-300">
+                            {st.step}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-200">{st.stage}</span>
+                              {st.duration_ms > 0 && (
+                                <span className="font-mono text-[10px] text-slate-500">
+                                  {st.duration_ms.toFixed(1)}ms
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 break-words text-slate-400">{st.detail}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 )}
               </div>

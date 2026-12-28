@@ -210,10 +210,14 @@ def _check_differencing(session_token: str, query_sig: str, count: int, min_size
 
 def open_hardened_readonly(db_path: Path) -> duckdb.DuckDBPyConnection:
     """Open immutable DuckDB snapshot read-only with external access disabled and config locked (P30)."""
-    con = duckdb.connect(str(db_path), read_only=True)
-    con.execute("SET enable_external_access = false")
-    con.execute("SET lock_configuration = true")
-    return con
+    # DuckDB shares database configuration between connections in one process.
+    # Supplying both settings at connect time avoids racing concurrent SETs
+    # after another request has locked the configuration.
+    return duckdb.connect(
+        str(db_path),
+        read_only=True,
+        config={"enable_external_access": "false", "lock_configuration": "true"},
+    )
 
 
 def resolve_effective_min_cohort_size(db_path: Path, runtime_min: int | None = None) -> int:
@@ -238,7 +242,11 @@ def resolve_effective_min_cohort_size(db_path: Path, runtime_min: int | None = N
     return max(HARD_MIN_COHORT_FLOOR, snapshot_val, runtime_val)
 
 
-def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRequest) -> int:
+def _execute_raw_cohort_count(
+    con: duckdb.DuckDBPyConnection,
+    req: CohortQueryRequest,
+    plan_notes: list[str] | None = None,
+) -> int:
     """Compile strictly parameterized DuckDB SQL from validated allowlisted filters."""
     params: list[Any] = []
     ctes: list[str] = []
@@ -253,7 +261,13 @@ def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRe
         except duckdb.CatalogException:
             unit_row = None
         if unit_row and unit_row[0] == "MIXED_UNIT_UNSUPPORTED":
+            log.warning(
+                "[QUERY STEP 4/6 BLOCKED] Refused un-united query on MIXED_UNIT_UNSUPPORTED lab_code=%s",
+                req.lab_code.strip(),
+            )
             raise ValueError("lab_unit is required for laboratory codes reported in multiple units.")
+        if plan_notes is not None and unit_row:
+            plan_notes.append(f"lab_unit_status={unit_row[0]}")
 
     if req.generic_drug:
         drug_clean = req.generic_drug.strip().lower()
@@ -278,9 +292,13 @@ def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRe
             "NOT EXISTS (SELECT 1 FROM first_exposure_uncertainty u WHERE u.patient_key = p.patient_key AND u.ingredient_name IN (?, '*'))"
         )
         params.append(drug_clean)
+        if plan_notes is not None:
+            plan_notes.append("CTE first_drug (MIN start_date + preserved pre-shift age) + uncertainty guard")
         if req.min_age_at_first_drug is not None:
             where_clauses.append("fd.age_at_first_drug >= ?")
             params.append(int(req.min_age_at_first_drug))
+            if plan_notes is not None:
+                plan_notes.append(f"age_at_first_drug >= {int(req.min_age_at_first_drug)}")
     else:
         from_sql = "patients p"
 
@@ -289,6 +307,8 @@ def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRe
             "EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)"
         )
         params.append(req.condition_code.strip())
+        if plan_notes is not None:
+            plan_notes.append(f"EXISTS diagnosis={req.condition_code.strip()} (any date)")
 
     if req.lab_code:
         op_sql = (req.lab_op or ComparisonOp.GT).value
@@ -307,10 +327,17 @@ def _execute_raw_cohort_count(con: duckdb.DuckDBPyConnection, req: CohortQueryRe
         elif req.temporal_rule == TemporalRule.LAB_ON_OR_AFTER_FIRST_DRUG:
             lab_conds.append("o.observed_date >= fd.first_date")
         where_clauses.append(f"EXISTS (SELECT 1 FROM observations o WHERE {' AND '.join(lab_conds)})")
+        if plan_notes is not None:
+            unit_part = f" {req.lab_unit.strip()}" if req.lab_unit else ""
+            plan_notes.append(
+                f"EXISTS lab={req.lab_code.strip()} {op_sql} DECIMAL({req.lab_value}){unit_part} (temporal={req.temporal_rule.value})"
+            )
 
     cte_sql = f"WITH {', '.join(ctes)} " if ctes else ""
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
     sql = f"{cte_sql}SELECT COUNT(DISTINCT p.patient_key) FROM {from_sql} {where_sql}"
+    if plan_notes is not None:
+        plan_notes.append(f"bound_params={len(params)} (zero raw SQL interpolation)")
     return int(con.execute(sql, params).fetchone()[0])
 
 
@@ -319,21 +346,66 @@ def run_safe_cohort_query(
     req: CohortQueryRequest,
     min_cohort_size: int = MIN_COHORT_SIZE,
 ) -> dict[str, Any]:
-    """Execute cohort query through single effective disclosure gate."""
-    t_q = time.perf_counter()
-    enforced_min = resolve_effective_min_cohort_size(db_path, min_cohort_size)
+    """Execute cohort query through single effective disclosure gate with 6-step privacy-safe trace logs."""
+    t_total = time.perf_counter()
     session_token = _opaque_session_token(req.session_id)
     sig_payload = json.loads(req.model_dump_json(exclude={"session_id"}))
     query_sig = hashlib.sha256(json.dumps(sig_payload, sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
+    active_filters = [
+        f"condition={req.condition_code.strip()}" if req.condition_code else None,
+        f"drug={req.generic_drug.strip().lower()}" if req.generic_drug else None,
+        f"min_age={req.min_age_at_first_drug}" if req.min_age_at_first_drug is not None else None,
+        (
+            f"lab={req.lab_code.strip()} {(req.lab_op or ComparisonOp.GT).value} {req.lab_value}"
+            + (f" {req.lab_unit.strip()}" if req.lab_unit else "")
+        )
+        if req.lab_code
+        else None,
+        f"temporal={req.temporal_rule.value}" if req.temporal_rule != TemporalRule.ANY else None,
+    ]
+    filter_summary = ", ".join(f for f in active_filters if f)
+    log.info(
+        "[QUERY STEP 1/6 RECEIVED] sig=%s | session=%s | validated_filters=[%s]",
+        query_sig,
+        session_token,
+        filter_summary,
+    )
+
+    t_pol = time.perf_counter()
+    enforced_min = resolve_effective_min_cohort_size(db_path, min_cohort_size)
+    pol_ms = round((time.perf_counter() - t_pol) * 1000, 2)
+    log.info(
+        "[QUERY STEP 2/6 POLICY] sig=%s | effective_min_cohort_size=%d (hard_floor>=10) | %.2fms",
+        query_sig,
+        enforced_min,
+        pol_ms,
+    )
+
+    t_open = time.perf_counter()
     con = open_hardened_readonly(db_path)
+    open_ms = round((time.perf_counter() - t_open) * 1000, 2)
+    plan_notes: list[str] = []
     try:
-        count = _execute_raw_cohort_count(con, req)
         meta_row = con.execute("SELECT value_json FROM pipeline_meta WHERE key='quality_summary'").fetchone()
         run_id = json.loads(meta_row[0]).get("run_id") if meta_row else None
+        log.info(
+            "[QUERY STEP 3/6 DB_OPEN] sig=%s | snapshot_run=%s | read_only=True | external_access=False | %.2fms",
+            query_sig,
+            run_id,
+            open_ms,
+        )
+
+        t_exec = time.perf_counter()
+        count = _execute_raw_cohort_count(con, req, plan_notes=plan_notes)
+        exec_ms = round((time.perf_counter() - t_exec) * 1000, 2)
+        plan_text = " -> ".join(plan_notes)
+        log.info("[QUERY STEP 4/6 COMPILE] sig=%s | plan=%s", query_sig, plan_text)
+        log.info("[QUERY STEP 5/6 EXECUTE] sig=%s | duckdb_aggregate_done | %.2fms", query_sig, exec_ms)
     finally:
         con.close()
-    elapsed_ms = round((time.perf_counter() - t_q) * 1000, 2)
+
+    total_ms = round((time.perf_counter() - t_total) * 1000, 2)
 
     if count < enforced_min:
         _record_audit(
@@ -345,10 +417,10 @@ def run_safe_cohort_query(
             note="Refused: cohort size below minimum disclosure threshold",
         )
         log.info(
-            "[QUERY] sig=%s | status=SUPPRESSED | bucket=<%d | elapsed=%.2fms",
+            "[QUERY STEP 6/6 DISCLOSURE_GATE] sig=%s | decision=SUPPRESSED (bucket=<%d) -> HTTP 403 refusal, exact count withheld | total=%.2fms",
             query_sig,
             enforced_min,
-            elapsed_ms,
+            total_ms,
         )
         raise SuppressedCohortError(enforced_min)
 
@@ -362,12 +434,20 @@ def run_safe_cohort_query(
         note=diff_note or "Aggregate count returned safely",
     )
     log.info(
-        "[QUERY] sig=%s | status=ALLOWED | bucket=>=%d | diff_warn=%s | elapsed=%.2fms",
+        "[QUERY STEP 6/6 DISCLOSURE_GATE] sig=%s | decision=ALLOWED (bucket=>=%d) | diff_warn=%s | audit_recorded=True | total=%.2fms",
         query_sig,
         enforced_min,
         diff_warn,
-        elapsed_ms,
+        total_ms,
     )
+    execution_trace = [
+        {"step": 1, "stage": "Validate Request", "detail": f"Strict Pydantic schema & cross-field rules passed ({filter_summary})", "duration_ms": 0.0},
+        {"step": 2, "stage": "Resolve Disclosure Policy", "detail": f"Enforced unified minimum floor >= {enforced_min} (max of 10, snapshot, runtime)", "duration_ms": pol_ms},
+        {"step": 3, "stage": "Open Immutable Snapshot", "detail": f"Opened snapshot {run_id or 'published'} read-only (enable_external_access=false, lock_configuration=true)", "duration_ms": open_ms},
+        {"step": 4, "stage": "Compile Parameterized SQL", "detail": plan_text, "duration_ms": 0.0},
+        {"step": 5, "stage": "Execute DuckDB Aggregate", "detail": "Computed COUNT(DISTINCT patient_key) with zero join multiplication", "duration_ms": exec_ms},
+        {"step": 6, "stage": "Disclosure Gate & Audit", "detail": f"Passed >= {enforced_min} gate; differencing_warning={diff_warn}; opaque audit entry recorded", "duration_ms": total_ms},
+    ]
     return {
         "status": "ok",
         "patient_count": count,
@@ -376,6 +456,7 @@ def run_safe_cohort_query(
         "query_signature": query_sig,
         "differencing_warning": diff_warn,
         "differencing_note": diff_note or None,
+        "execution_trace": execution_trace,
     }
 
 

@@ -487,10 +487,21 @@ def test_stage_logs_cover_every_stage_and_never_leak_pii(tmp_path: Path, caplog:
         "[STAGE 7/7 PUBLISH]",
         "[ORACLE STAGE 1/4]",
         "[ORACLE STAGE 4/4]",
-        "[QUERY]",
+        "[QUERY STEP 1/6 RECEIVED]",
+        "[QUERY STEP 2/6 POLICY]",
+        "[QUERY STEP 3/6 DB_OPEN]",
+        "[QUERY STEP 4/6 COMPILE]",
+        "[QUERY STEP 5/6 EXECUTE]",
+        "[QUERY STEP 6/6 DISCLOSURE_GATE]",
         "[API 422]",
     ]:
         assert stage_marker in log_text, f"Missing expected log stage marker: {stage_marker}"
+
+    # Verify 6-step execution_trace returned on allowed (200) and omitted on suppressed (403)
+    ok_resp = client.post("/v1/cohorts/count", json={"condition_code": "44054006"})
+    assert ok_resp.status_code == 200 and len(ok_resp.json()["execution_trace"]) == 6
+    sup_resp = client.post("/v1/cohorts/count", json={"condition_code": "NO-SUCH-CODE"})
+    assert sup_resp.status_code == 403 and "execution_trace" not in sup_resp.json()
 
     # Zero PII, raw IDs, session secrets, or rejected field names/values in any log!
     for forbidden in [

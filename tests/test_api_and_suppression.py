@@ -3,14 +3,41 @@
 from __future__ import annotations
 
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
+import duckdb
+import pytest
 from fastapi.testclient import TestClient
 
 from clinguard.api import create_app
 from clinguard.config import PipelineConfig
 from clinguard.pipeline import run_pipeline
-from clinguard.query import reset_audit_state
+from clinguard.query import open_hardened_readonly, reset_audit_state
 from test_bad_inputs_and_pipeline import _make_synthetic_dataset
+
+
+def test_concurrent_readers_keep_hardened_configuration(tmp_path: Path) -> None:
+    db = tmp_path / "snapshot.duckdb"
+    duckdb.connect(str(db)).close()
+    barrier = Barrier(8)
+
+    def read() -> tuple[bool, bool]:
+        barrier.wait(timeout=10)
+        con = open_hardened_readonly(db)
+        try:
+            barrier.wait(timeout=10)
+            settings = con.execute(
+                "SELECT current_setting('enable_external_access'), current_setting('lock_configuration')"
+            ).fetchone()
+            with pytest.raises(duckdb.Error):
+                con.execute("SET enable_external_access = true")
+            return settings
+        finally:
+            con.close()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        assert list(pool.map(lambda _: read(), range(8))) == [(False, True)] * 8
 
 
 def test_api_suppression_422_redaction_differencing_and_security(tmp_path: Path) -> None:

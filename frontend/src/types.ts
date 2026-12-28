@@ -84,6 +84,13 @@ export interface EvidenceManifest {
   }
 }
 
+export interface ExecutionTraceStep {
+  step: number
+  stage: string
+  detail: string
+  duration_ms: number
+}
+
 export interface ResearchAnswer {
   question?: string
   status?: string
@@ -95,6 +102,7 @@ export interface ResearchAnswer {
   query_signature?: string
   differencing_warning?: boolean
   differencing_note?: string | null
+  execution_trace?: ExecutionTraceStep[]
 }
 
 export interface Catalog {
