@@ -42,3 +42,6 @@ htmlcov/
 node_modules/
 dist/
 .vite/
+
+# Private cross-process disclosure ledger
+disclosure_ledger.sqlite3*

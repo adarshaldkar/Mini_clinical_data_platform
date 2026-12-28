@@ -14,7 +14,7 @@ VOCAB = {"conditions": {"44054006": "Type 2 Diabetes"}, "verified_ingredients": 
 def test_valid_proposal_is_typed_and_session_is_not_model_controlled():
     result = validate_proposal({"status": "ready", "message": "Review this query.", "query": {"condition_code": "44054006", "generic_drug": "metformin", "session_id": "model-controlled"}}, VOCAB)
     assert result.query is not None
-    assert result.query.session_id == "dashboard_researcher"
+    assert result.query.session_id == "default"
 
 
 @pytest.mark.parametrize("raw", [

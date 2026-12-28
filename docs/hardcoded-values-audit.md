@@ -1,6 +1,6 @@
 # Hardcoded Values Audit & Resolution Status
 
-> Every accidental hardcoded clinical value, local path, CORS origin, proxy target, or version mismatch identified in the audit has been externalized into `mappings/` configuration files or environment variables. Only **intentional challenge requirements** (the organizer's hard minimum cohort floor `>= 10`, the 4 prescribed CSV filenames/mandatory columns, and synthetic test fixtures) remain explicit by design.
+> **Current review:** Hardcoded values remain. Many are intentional constraints, examples, defaults or test fixtures; others are operational and maintainability limitations. The required question is configured in `mappings/research_question.json`, and patient counts are computed, but the assistant prompt contains fixed clinical examples. See the current findings below.
 
 ## 1. Research Question & Clinical Rules
 
@@ -9,7 +9,7 @@
 | Required research question (`44054006`, `metformin`, `18`, `4548-4`, `%`, `> 5.7`, `lab_after_first_drug`) | Fallback dict in `src/clinguard/config.py` | **EXTERNALIZED** | Exclusively in `mappings/research_question.json` (overrideable via `CLINGUARD_RESEARCH_QUESTION_PATH`). Fallback removed; missing file fails loudly (`FileNotFoundError`). Endpoint `/v1/cohorts/required` is generic (with `/v1/cohorts/metformin-hba1c` kept as a backward-compatible alias). |
 | RxNorm medication mappings (`14/161` = `85.7%`) | Partial static CSV | **EXPANDED TO `99.90%`** | Offline-curated from NLM RxNav REST API into `mappings/medication_ingredients.csv` (`188` rows covering `159` NLM-verified RxNorm codes = `370,666 / 371,035` accepted rows; `8` retired/404 RxCUIs transparently listed in `reports/terminology_review.csv`). |
 | LOINC unit rules | Static CSV | **EXTERNALIZED + GUARDED** | `mappings/canonical_units.csv` (strict `4548-4` → `%` only; `59261-8` separate) + `curated.lab_code_unit_status` refusing un-united queries on all `5` real mixed-unit LOINC codes (`422`). |
-| UI terminology labels, brand hints & ingredient list | Hardcoded dictionaries in `frontend/src/queryHelpers.ts` | **EXTERNALIZED** | `mappings/terminology_labels.json` + `mappings/medication_ingredients.csv` served dynamically via `GET /v1/metadata/terminology`. Zero clinical codes or drug lists remain in TypeScript. |
+| UI terminology labels, brand hints & ingredient list | Hardcoded dictionaries in `frontend/src/queryHelpers.ts` | **EXTERNALIZED** | `mappings/terminology_labels.json` + `mappings/medication_ingredients.csv` served dynamically via `GET /v1/metadata/terminology`. Terminology dictionaries are loaded dynamically; fixed clinical examples still appear in the UI and assistant prompt. |
 | Four CSV filenames & mandatory columns | `src/clinguard/pipeline.py` | **INTENTIONAL CONTRACT** | Required by the official Problem 3 layout (`patients.csv`, `conditions.csv`, `medications.csv`, `observations.csv`); extra columns and any column ordering are accepted dynamically. |
 | Date bounds (`1850..2150`), `DECIMAL(18, 6)`, age `0–130` | `normalize.py`, `pipeline.py`, `query.py` | **SYNCHRONIZED POLICY** | Identical grammar & year bounds enforced identically across Python, DuckDB SQL, API, and frontend validation. |
 
@@ -27,7 +27,33 @@
 
 ## 3. Verification Proof
 
-- Zero-hardcoding grep scan across `config.py`, `pipeline.py`, `query.py`, `oracle.py`, `normalize.py`, `App.tsx`, and `queryHelpers.ts`: **`0` matches** for clinical codes/drugs/thresholds.
+- The previous zero-hardcoding scan did not cover the assistant prompt and is not a claim that the current project has no hardcoded values.
 - Automated regression suite (`pytest --cov=clinguard --cov-branch --strict-markers`): **`83 passed`** (including `test_zero_hardcoded_config_fails_loudly_and_terminology_endpoint_is_dynamic`, all 14 audit bug regressions, 8 Hypothesis property suites, and zero-PII log verification).
 - Schemathesis OpenAPI fuzzing: **`717 / 717` passed** (`0` HTTP `500`s).
 - True end-to-end raw-CSV differential oracle: **`66 == 66` (`membership_match = True`)**.
+
+## 4. Current Code Review (December 2026)
+
+| Finding | Location | Effect / recommendation |
+| --- | --- | --- |
+| Clinical examples and codes in the model prompt | `src/clinguard/chat_assistant.py` (`system` prompt) | Fixed few-shot examples can influence interpretation. They do not substitute a patient count, but can bias an AI proposal. Keep review and validation; consider versioned, configurable examples and broader evaluation. |
+| Fixed Ollama endpoint | `src/clinguard/chat_assistant.py` (`127.0.0.1:11434`) | The model and timeout are configurable, but the service URL is not. Moving Ollama requires a code change. |
+| Fixed dashboard session identity | `frontend/src/App.tsx` and `src/clinguard/chat_assistant.py` (`dashboard_researcher`) | All dashboard users share a session history. The API also accepts client-supplied session IDs; this is not an authenticated identity or reliable protection against differencing. |
+| Fixed synthetic validation data and suppression example | `src/clinguard/validation_lab.py`, `frontend/src/App.tsx` | Intentional demo/test examples, not measured production data. The placeholder `NONEXISTENT-999` assumes it will not match a real code. |
+| Hard minimum disclosure threshold | `src/clinguard/config.py` | Intentional problem requirement; configuration can increase but not decrease the floor of 10. |
+| Dates, numeric precision and age limits | `src/clinguard/normalize.py`, `src/clinguard/query.py`, frontend validation | Explicit validation policies; changes require coordinated review so layers remain consistent. |
+| Structured query scope | `src/clinguard/query.py`, `src/clinguard/chat_assistant.py` | One inclusion diagnosis, one explicitly recognized excluded diagnosis, one medication, one numeric lab and limited timing. Other clinical logic must not be presented as supported. |
+
+### Code quality and remaining risks
+
+- The differencing detector warns after releasing a count; it is not a guarantee against inference from related queries. History is bounded, in memory, and keyed by a client-supplied session. Production privacy would need a separately designed and validated disclosure control.
+- Natural-language grounding relies on regular expressions and model proposals, so it can reject valid wording or misunderstand a question. Users must review filters. Exclusion recognition is limited to an explicit terminal diagnosis phrase, and follow-up questions after an exclusion require a fresh conversation.
+- `pipeline.py` and `App.tsx` are large files (about 1,671 and 1,374 lines at this review). Separating ingestion stages and UI components would improve maintainability and make changes easier to review. SQL for count and internal membership is duplicated in `query.py`, creating a risk of drift.
+- The frontend has TypeScript build checking but no lint or test script in `frontend/package.json`; the old pattern interpreter in `frontend/src/questionInterpreter.ts` appears unused by the current UI. Confirm before removal.
+- Earlier numerical claims in this document describe previous runs, not proof that the current working tree passed those checks. Rerun checks before relying on them.
+
+### Checks run for this review
+
+- `pytest -q`: **113 passed**, with one Starlette TestClient/httpx deprecation warning.
+- Frontend `npm run build`: passed after the chatbot changes; Vite reported a bundle-size warning.
+- These checks do not prove clinical correctness or protection against query differencing.

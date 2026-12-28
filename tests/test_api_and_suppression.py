@@ -101,7 +101,7 @@ def test_api_suppression_422_redaction_differencing_and_security(tmp_path: Path)
     )
     assert r_sqli.status_code == 403
 
-    # Session differencing warning: count=11 vs count=14 (diff=3 < 10!)
+    # Differencing attempt: the related count is withheld across session IDs.
     qa = client.post(
         "/v1/cohorts/count",
         json={
@@ -123,8 +123,9 @@ def test_api_suppression_422_redaction_differencing_and_security(tmp_path: Path)
         "/v1/cohorts/count",
         json={"condition_code": "44054006", "generic_drug": "metformin", "session_id": "diff_sess"},
     )
-    assert qb.status_code == 200 and qb.json()["patient_count"] > 11
-    assert qb.json()["differencing_warning"] is True
+    assert qb.status_code == 403 and qb.json() == r0.json()
+    qb_other_session = client.post("/v1/cohorts/count", json={"condition_code": "44054006", "generic_drug": "metformin", "session_id": "different_session"})
+    assert qb_other_session.status_code == 403 and qb_other_session.json() == r0.json()
 
     # Catalog never exposes rare codes (< 10 patients)
     cat = client.get("/v1/metadata/catalog").json()

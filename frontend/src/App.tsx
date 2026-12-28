@@ -61,6 +61,7 @@ export default function App() {
 
   // Query builder state (populated dynamically from published Evidence Manifest)
   const [conditionCode, setConditionCode] = useState('')
+  const [excludedConditionCode, setExcludedConditionCode] = useState('')
   const [genericDrug, setGenericDrug] = useState('')
   const [labCode, setLabCode] = useState('')
   const [labUnit, setLabUnit] = useState('')
@@ -174,6 +175,7 @@ export default function App() {
 
   const currentForm: QueryFormState = {
     conditionCode,
+    excludedConditionCode,
     genericDrug,
     labCode,
     labUnit,
@@ -250,14 +252,14 @@ export default function App() {
       if (res.status >= 500) {
         setQueryError(
           res.status === 503
-            ? 'Clinical snapshot is not initialized yet. Run `python -m clinguard.cli build` first.'
+            ? 'The query service or disclosure ledger is unavailable. Check the local API and snapshot.'
             : data?.reason ?? `Unexpected server error (HTTP ${res.status}).`,
         )
         return
       }
       setQueryResult(data)
       if (aiProposalKey && aiProposalKey === formKeySnapshot) {
-        const reply = res.status === 403 ? 'That cohort is below the privacy threshold, so its count is suppressed.' :
+        const reply = res.status === 403 ? 'That count is suppressed by the disclosure policy.' :
           res.ok && typeof data?.patient_count === 'number' ? `The reviewed query matched ${data.patient_count} distinct patients.` :
           'The query could not be completed. Check the result panel for details.'
         setChatTurns((turns) => [...turns, { role: 'assistant', content: reply }])
@@ -279,10 +281,10 @@ export default function App() {
     if (queryLoading || !formValidation.valid) return
     const effectiveTemporal = canUseTemporal ? temporalRule : 'any'
     const payload: Record<string, unknown> = {
-      session_id: 'dashboard_researcher',
       temporal_rule: effectiveTemporal,
     }
     if (conditionCode.trim()) payload.condition_code = conditionCode.trim()
+    if (excludedConditionCode.trim()) payload.excluded_condition_code = excludedConditionCode.trim()
     if (genericDrug.trim()) {
       payload.generic_drug = genericDrug.trim().toLowerCase()
       if (minAge.trim()) payload.min_age_at_first_drug = Number(minAge.trim())
@@ -304,6 +306,7 @@ export default function App() {
     const p = manifest?.required_research_question?.parameters
     if (p) {
       setConditionCode(p.diagnosis_code)
+      setExcludedConditionCode('')
       setGenericDrug(p.ingredient)
       setLabCode(p.lab_code)
       setLabUnit(p.lab_unit)
@@ -349,13 +352,13 @@ export default function App() {
       if (data.status === 'ready' && data.query && formEditVersion.current === startFormVersion) {
         const q = data.query
         const form: QueryFormState = {
-          conditionCode: q.condition_code ?? '', genericDrug: q.generic_drug ?? '',
+          conditionCode: q.condition_code ?? '', excludedConditionCode: q.excluded_condition_code ?? '', genericDrug: q.generic_drug ?? '',
           labCode: q.lab_code ?? '', labUnit: q.lab_unit ?? '', labOp: q.lab_op ?? '>',
           labValue: q.lab_value == null ? '' : String(q.lab_value),
           minAge: q.min_age_at_first_drug == null ? '' : String(q.min_age_at_first_drug),
           temporalRule: q.temporal_rule ?? 'any',
         }
-        setConditionCode(form.conditionCode); setGenericDrug(form.genericDrug); setLabCode(form.labCode)
+        setConditionCode(form.conditionCode); setExcludedConditionCode(form.excludedConditionCode); setGenericDrug(form.genericDrug); setLabCode(form.labCode)
         setLabUnit(form.labUnit); setLabOp(form.labOp); setLabValue(form.labValue)
         setMinAge(form.minAge); setTemporalRule(form.temporalRule)
         setAiProposalKey(JSON.stringify(form))
@@ -378,6 +381,7 @@ export default function App() {
     formEditVersion.current += 1
     setAiProposalKey(null)
     setConditionCode('')
+    setExcludedConditionCode('')
     setGenericDrug('')
     setLabCode('')
     setLabUnit('')
@@ -394,6 +398,7 @@ export default function App() {
     if (queryLoading) return
     const nextForm: QueryFormState = {
       conditionCode: 'NONEXISTENT-999',
+      excludedConditionCode: '',
       genericDrug: '',
       labCode: '',
       labUnit: '',
@@ -403,6 +408,7 @@ export default function App() {
       temporalRule: 'any',
     }
     setConditionCode(nextForm.conditionCode)
+    setExcludedConditionCode('')
     setGenericDrug('')
     setLabCode('')
     setLabUnit('')
@@ -410,7 +416,7 @@ export default function App() {
     setMinAge('')
     setTemporalRule('any')
     await executeQuery(
-      { condition_code: 'NONEXISTENT-999', session_id: 'dashboard_researcher' },
+      { condition_code: 'NONEXISTENT-999' },
       buildPlainEnglishPreview(nextForm, minFloor, terminology),
       JSON.stringify(nextForm),
     )
@@ -849,6 +855,13 @@ export default function App() {
                 )}
               </Field>
 
+              <Field label="Exclude recorded diagnosis (SNOMED code)">
+                <input value={excludedConditionCode} onChange={(e) => setExcludedConditionCode(e.target.value)}
+                  aria-label="Excluded diagnosis SNOMED code" placeholder="Optional SNOMED code"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+                <p className="text-[11px] text-slate-400">Excludes patients with this recorded diagnosis at any date; absence of a record does not prove absence of disease.</p>
+              </Field>
+
               <Field label="Generic Drug Ingredient">
                 <input
                   value={genericDrug}
@@ -1116,8 +1129,7 @@ export default function App() {
                 <ShieldAlert className="mx-auto h-10 w-10 text-rose-400" />
                 <div className="text-lg font-bold text-rose-300">HTTP 403 — Cohort Suppressed</div>
                 <p className="text-xs text-rose-200/80">
-                  Refused because the result falls below the minimum disclosure threshold (&lt;{' '}
-                  {queryResult.min_cohort_size}). Exact count is never revealed or logged.
+                  The count was withheld under the disclosure policy. This can happen for a small cohort or because the result is too close to a previously released count.
                 </p>
                 <button
                   type="button"

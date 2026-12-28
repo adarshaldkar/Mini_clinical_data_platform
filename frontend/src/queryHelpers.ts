@@ -198,6 +198,7 @@ export function validateDecimalString(raw: string): string | null {
 
 export interface QueryFormState {
   conditionCode: string
+  excludedConditionCode: string
   genericDrug: string
   labCode: string
   labUnit: string
@@ -293,6 +294,11 @@ export function buildPlainEnglishPreview(
   if (cond) {
     const label = condLabels[cond]
     clauses.push(label ? `diagnosed with ${label} (SNOMED ${cond}, any date)` : `diagnosed with SNOMED ${cond} (any date)`)
+  }
+  if (form.excludedConditionCode.trim()) {
+    const code = form.excludedConditionCode.trim()
+    const label = condLabels[code] ?? `SNOMED ${code}`
+    clauses.push(`with no recorded diagnosis of ${label} (SNOMED ${code}, any date)`)
   }
   if (drug) {
     clauses.push(age ? `who started ${drug} aged ${age} or older` : `with verified ${drug} exposure`)

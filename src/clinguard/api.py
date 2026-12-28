@@ -40,6 +40,7 @@ log = get_logger("clinguard.api")
 from clinguard.query import (
     CohortQueryRequest,
     SuppressedCohortError,
+    DisclosureLedgerError,
     get_audit_events,
     get_required_research_question,
     load_evidence_manifest,
@@ -187,7 +188,7 @@ def _suppressed_response(min_cohort_size: int) -> JSONResponse:
         status_code=403,
         content={
             "status": "suppressed",
-            "reason": "cohort_below_minimum",
+            "reason": "disclosure_policy",
             "min_cohort_size": min_cohort_size,
         },
     )
@@ -346,13 +347,27 @@ def create_app(
     @router.get("/reports/summary")
     def evidence_manifest() -> dict[str, Any]:
         snap = _require_snapshot()
-        return load_evidence_manifest(snap, min_cohort_size=runtime_min)
+        manifest = load_evidence_manifest(snap, min_cohort_size=runtime_min)
+        question = manifest.get("required_research_question")
+        if isinstance(question, dict):
+            result = question.get("result")
+            if isinstance(result, dict):
+                result.pop("patient_count", None)
+            for stage in question.get("stage_funnel", []):
+                if isinstance(stage, dict):
+                    stage.pop("patient_count", None)
+        return manifest
 
     @router.get("/metadata/catalog")
     def metadata_catalog(limit: int = 20) -> dict[str, Any]:
         snap = _require_snapshot()
         bounded = max(1, min(limit, 100))
-        return load_safe_catalog(snap, min_cohort_size=runtime_min, limit=bounded)
+        catalog = load_safe_catalog(snap, min_cohort_size=runtime_min, limit=bounded)
+        # Catalog discovery may reveal which terms pass the threshold, but not exact counts.
+        for entries in catalog.values():
+            for entry in entries:
+                entry.pop("patients", None)
+        return catalog
 
     @router.get("/metadata/terminology")
     def metadata_terminology() -> dict[str, Any]:
@@ -382,6 +397,8 @@ def create_app(
             }
         except SuppressedCohortError as exc:
             return _suppressed_response(exc.min_cohort_size)
+        except DisclosureLedgerError:
+            raise HTTPException(status_code=503, detail="Disclosure service is unavailable.") from None
         finally:
             cohort_sem.release()
 
@@ -405,6 +422,8 @@ def create_app(
         except ValueError as exc:
             log.warning("[API COHORT] Rejected domain policy error -> HTTP 422")
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except DisclosureLedgerError:
+            raise HTTPException(status_code=503, detail="Disclosure service is unavailable.") from None
         except SuppressedCohortError as exc:
             log.info("[API COHORT] Disclosure gate triggered -> HTTP 403 suppressed (floor=%d)", exc.min_cohort_size)
             return _suppressed_response(exc.min_cohort_size)

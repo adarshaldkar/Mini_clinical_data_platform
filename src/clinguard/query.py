@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import threading
 import time
 import uuid
@@ -62,6 +63,7 @@ class CohortQueryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     condition_code: str | None = Field(default=None, min_length=1, max_length=32)
+    excluded_condition_code: str | None = Field(default=None, min_length=1, max_length=32)
     generic_drug: str | None = Field(default=None, min_length=1, max_length=80)
     lab_code: str | None = Field(default=None, min_length=1, max_length=32)
     lab_op: ComparisonOp | None = Field(default=None)
@@ -71,7 +73,7 @@ class CohortQueryRequest(BaseModel):
     temporal_rule: TemporalRule = Field(default=TemporalRule.ANY)
     session_id: str = Field(default="default", max_length=64)
 
-    @field_validator("condition_code", "generic_drug", "lab_code", "lab_unit", mode="before")
+    @field_validator("condition_code", "excluded_condition_code", "generic_drug", "lab_code", "lab_unit", mode="before")
     @classmethod
     def _reject_blank_strings(cls, v: Any) -> Any:
         if isinstance(v, str) and v.strip() == "":
@@ -208,6 +210,52 @@ def _check_differencing(session_token: str, query_sig: str, count: int, min_size
         return (False, "")
 
 
+class DisclosureLedgerError(Exception):
+    """The persistent disclosure ledger is unavailable; counts must fail closed."""
+
+
+def _disclosure_ledger_path(db_path: Path) -> Path:
+    # Versioned snapshots share a ledger across versions; a standalone DB uses its parent.
+    directory = db_path.parent.parent if db_path.parent.name == "snapshots" else db_path.parent
+    return directory / "disclosure_ledger.sqlite3"
+
+
+def _reserve_disclosure(db_path: Path, signature: str, count: int, min_size: int) -> bool:
+    """Atomically record a released count, blocking near-count differences globally.
+
+    The SQLite transaction serializes processes and survives API restarts. This is a
+    conservative pairwise heuristic, not protection against all composition attacks.
+    """
+    ledger_path = _disclosure_ledger_path(db_path)
+    identity = hashlib.sha256((str(db_path.resolve()) + "|" + signature).encode("utf-8")).hexdigest()
+    connection = None
+    try:
+        connection = sqlite3.connect(str(ledger_path), timeout=15, isolation_level=None)
+        connection.execute("PRAGMA busy_timeout=15000")
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("CREATE TABLE IF NOT EXISTS releases (identity TEXT PRIMARY KEY, released_count INTEGER NOT NULL)")
+        existing = connection.execute("SELECT released_count FROM releases WHERE identity = ?", (identity,)).fetchone()
+        if existing is not None and existing[0] == count:
+            connection.commit()
+            return True
+        if connection.execute("SELECT 1 FROM releases WHERE released_count != ? AND ABS(released_count - ?) < ? LIMIT 1", (count, count, min_size)).fetchone():
+            connection.rollback()
+            return False
+        limit = max(1, int(os.getenv("CLINGUARD_MAX_DISCLOSURE_RELEASES", "10000")))
+        if connection.execute("SELECT COUNT(*) FROM releases").fetchone()[0] >= limit:
+            raise DisclosureLedgerError("Disclosure ledger capacity reached")
+        connection.execute("INSERT INTO releases(identity, released_count) VALUES (?, ?)", (identity, count))
+        connection.commit()
+        return True
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        if connection is not None:
+            connection.rollback()
+        raise DisclosureLedgerError("Disclosure ledger unavailable") from exc
+    finally:
+        if connection is not None:
+            connection.close()
+
+
 def open_hardened_readonly(db_path: Path) -> duckdb.DuckDBPyConnection:
     """Open immutable DuckDB snapshot read-only with external access disabled, config locked, and bounded threads (P30)."""
     # DuckDB shares database configuration between connections in one process.
@@ -315,6 +363,12 @@ def _execute_raw_cohort_count(
         if plan_notes is not None:
             plan_notes.append("EXISTS diagnosis_filter (any date, parameterized)")
 
+    if req.excluded_condition_code:
+        where_clauses.append("NOT EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)")
+        params.append(req.excluded_condition_code.strip())
+        if plan_notes is not None:
+            plan_notes.append("NOT EXISTS excluded diagnosis (any date, parameterized)")
+
     if req.lab_code:
         op_sql = (req.lab_op or ComparisonOp.GT).value
         lab_conds = [
@@ -355,7 +409,8 @@ def run_safe_cohort_query(
     t_total = time.perf_counter()
     session_token = _opaque_session_token(req.session_id)
     sig_payload = json.loads(req.model_dump_json(exclude={"session_id"}))
-    query_sig = hashlib.sha256(json.dumps(sig_payload, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+    full_query_sig = hashlib.sha256(json.dumps(sig_payload, sort_keys=True).encode("utf-8")).hexdigest()
+    query_sig = full_query_sig[:12]
 
     # Privacy rule: NEVER log or reflect arbitrary researcher-supplied string filter values.
     # Log only fixed allowlisted filter categories so accidental PII in filter fields cannot leak.
@@ -363,6 +418,7 @@ def run_safe_cohort_query(
         name
         for name, present in (
             ("diagnosis", bool(req.condition_code)),
+            ("excluded_diagnosis", bool(req.excluded_condition_code)),
             ("medication", bool(req.generic_drug)),
             ("min_age_at_first_drug", req.min_age_at_first_drug is not None),
             ("laboratory", bool(req.lab_code)),
@@ -416,24 +472,24 @@ def run_safe_cohort_query(
 
     total_ms = round((time.perf_counter() - t_total) * 1000, 2)
 
-    if count < enforced_min:
+    if count < enforced_min or not _reserve_disclosure(db_path, full_query_sig, count, enforced_min):
         _record_audit(
             session_token=session_token,
             query_sig=query_sig,
             status="SUPPRESSED",
-            count_bucket=f"< {enforced_min}",
+            count_bucket="withheld",
             differencing_warning=False,
-            note="Refused: cohort size below minimum disclosure threshold",
+            note="Refused by disclosure policy",
         )
         log.info(
-            "[QUERY STEP 6/6 DISCLOSURE_GATE] sig=%s | decision=SUPPRESSED (bucket=<%d) -> HTTP 403 refusal, exact count withheld | total=%.2fms",
+            "[QUERY STEP 6/6 DISCLOSURE_GATE] sig=%s | decision=SUPPRESSED (policy floor=%d) -> HTTP 403 refusal, exact count withheld | total=%.2fms",
             query_sig,
             enforced_min,
             total_ms,
         )
         raise SuppressedCohortError(enforced_min)
 
-    diff_warn, diff_note = _check_differencing(session_token, query_sig, count, enforced_min)
+    diff_warn, diff_note = False, ""
     _record_audit(
         session_token=session_token,
         query_sig=query_sig,
@@ -519,6 +575,10 @@ def _compute_internal_cohort_keys(db_path: Path, req: CohortQueryRequest) -> set
                 "EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)"
             )
             params.append(req.condition_code.strip())
+
+        if req.excluded_condition_code:
+            where_clauses.append("NOT EXISTS (SELECT 1 FROM conditions c WHERE c.patient_key = p.patient_key AND c.snomed_code = ?)")
+            params.append(req.excluded_condition_code.strip())
 
         if req.lab_code:
             op_sql = (req.lab_op or ComparisonOp.GT).value
