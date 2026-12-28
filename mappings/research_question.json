@@ -1,0 +1,12 @@
+{
+  "name": "adult_t2d_first_ingredient_lab_threshold",
+  "question": "How many patients aged 18 or over when they started metformin, with type 2 diabetes (SNOMED 44054006), had at least one HbA1c (LOINC 4548-4, %) above 5.7 after their first metformin date?",
+  "diagnosis_code": "44054006",
+  "ingredient": "metformin",
+  "minimum_age_at_first_medication": 18,
+  "lab_code": "4548-4",
+  "lab_unit": "%",
+  "lab_operator": ">",
+  "lab_threshold": "5.7",
+  "temporal_rule": "lab_after_first_drug"
+}

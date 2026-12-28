@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clinguard"
+version = "0.2.0"
+description = "ClinGuard — Privacy-Preserving Mini Clinical Data Platform (Dumroo Hackathon 2026)"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=2.0.1,<3.0.0",
+    "pandas>=2.3.1,<3.0.0",
+    "fastapi>=0.141.1,<1.0.0",
+    "uvicorn>=0.40.0,<1.0.0",
+    "pydantic>=2.11.7,<3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.4.1,<9.0.0",
+    "pytest-cov>=7.1.0,<8.0.0",
+    "hypothesis>=6.100.0,<7.0.0",
+    "httpx>=0.28.1,<1.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

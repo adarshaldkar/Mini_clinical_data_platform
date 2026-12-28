@@ -1,0 +1,180 @@
+{
+  "run_id": "20261228T075459Z_9a03f8fe",
+  "pipeline_version": "0.2.0",
+  "normalization_policy_version": "2026.12.v2",
+  "privacy_policy_version": "2026.12.v2",
+  "terminology_version": "2026.12.v2",
+  "duckdb_version": "2.0.1",
+  "generated_at_utc": "2026-12-28T07:55:18.575417+00:00",
+  "source_digest": "e882276eae8279368575f186",
+  "date_shift_enabled": false,
+  "date_shift_max_days": 0,
+  "date_shift_invariant": true,
+  "min_cohort_size": 10,
+  "timings": {
+    "ingest_seconds": 1.424,
+    "transform_seconds": 12.926,
+    "cohort_query_ms": 52.48,
+    "total_seconds": 18.86
+  },
+  "manifests": {
+    "patients": {
+      "file": "patients.csv",
+      "size_mb": 0.99,
+      "sha256_prefix": "74d1c883ff5642b6",
+      "columns_present": 25,
+      "independent_csv_rows": 3539,
+      "input_rows": 3539
+    },
+    "conditions": {
+      "file": "conditions.csv",
+      "size_mb": 4.31,
+      "sha256_prefix": "f2bf7d3ac48c8ef1",
+      "columns_present": 6,
+      "independent_csv_rows": 35874,
+      "input_rows": 35874
+    },
+    "medications": {
+      "file": "medications.csv",
+      "size_mb": 86.9,
+      "sha256_prefix": "24b77210359a7a68",
+      "columns_present": 13,
+      "independent_csv_rows": 371210,
+      "input_rows": 371210
+    },
+    "observations": {
+      "file": "observations.csv",
+      "size_mb": 232.94,
+      "sha256_prefix": "ef55fdfdb58fa4c7",
+      "columns_present": 8,
+      "independent_csv_rows": 1480409,
+      "input_rows": 1480409
+    }
+  },
+  "reconciliation": {
+    "patients": {
+      "file": "patients.csv",
+      "input_rows": 3539,
+      "accepted_rows": 3539,
+      "deduplicated_rows": 0,
+      "quarantined_rows": 0,
+      "reconciled": true
+    },
+    "conditions": {
+      "file": "conditions.csv",
+      "input_rows": 35874,
+      "accepted_rows": 35874,
+      "deduplicated_rows": 0,
+      "quarantined_rows": 0,
+      "reconciled": true
+    },
+    "medications": {
+      "file": "medications.csv",
+      "input_rows": 371210,
+      "accepted_rows": 371035,
+      "deduplicated_rows": 0,
+      "quarantined_rows": 175,
+      "reconciled": true
+    },
+    "observations": {
+      "file": "observations.csv",
+      "input_rows": 1480409,
+      "accepted_rows": 1479160,
+      "deduplicated_rows": 1249,
+      "quarantined_rows": 0,
+      "reconciled": true
+    }
+  },
+  "medication_ingredient_bridge_rows": 422603,
+  "terminology_coverage": {
+    "mapped_medication_rows": 370666,
+    "unmapped_medication_rows": 369,
+    "mapped_rxnorm_codes": 152,
+    "unmapped_rxnorm_codes": 8
+  },
+  "lab_unit_coverage": {
+    "controlled_codes": 1,
+    "single_unit_unverified_codes": 111,
+    "mixed_unit_unsupported_codes": 5,
+    "mixed_unit_codes_sample": [
+      "10834-0",
+      "1742-6",
+      "1920-8",
+      "33914-3",
+      "6768-6"
+    ]
+  },
+  "research_question_name": "adult_t2d_first_ingredient_lab_threshold",
+  "rule_breakdown": [
+    {
+      "source_file": "observations.csv",
+      "disposition": "DEDUPLICATED",
+      "rule_id": "EXACT_DUPLICATE",
+      "reason": "Exact duplicate observation row removed",
+      "count": 1249
+    },
+    {
+      "source_file": "medications.csv",
+      "disposition": "QUARANTINED",
+      "rule_id": "CODE_DESCRIPTION_CONFLICT",
+      "reason": "RxNorm code contradicts non-blank drug description",
+      "count": 175
+    }
+  ],
+  "warnings": [
+    {
+      "source_file": "medications.csv",
+      "severity": "WARNING",
+      "rule_id": "STOP_BEFORE_START",
+      "action": "Preserved valid START date; set invalid STOP to NULL",
+      "count": 70
+    },
+    {
+      "source_file": "medications.csv",
+      "severity": "WARNING",
+      "rule_id": "FIRST_EXPOSURE_UNCERTAINTY",
+      "action": "Excluded affected patient(s) from first-exposure cohorts for the affected ingredient",
+      "count": 331
+    }
+  ],
+  "pii_columns_replaced_with_internal_tokens": [
+    "Id -> patient_key (P_...)",
+    "FIRST -> first_name_token (FN_...)",
+    "LAST -> last_name_token (LN_...)",
+    "ADDRESS -> address_token (A_...)",
+    "SSN -> ssn_token (S_...)",
+    "DRIVERS -> drivers_token (DL_...)",
+    "PASSPORT -> passport_token (PS_...)",
+    "ENCOUNTER -> encounter_key (E_...)",
+    "PAYER -> payer_key (Y_...)"
+  ],
+  "pii_columns_dropped": [
+    "Id (raw)",
+    "SSN (raw)",
+    "DRIVERS (raw)",
+    "PASSPORT (raw)",
+    "PREFIX",
+    "FIRST (raw)",
+    "LAST (raw)",
+    "SUFFIX",
+    "MAIDEN",
+    "BIRTHPLACE",
+    "ADDRESS (raw)",
+    "CITY",
+    "STATE",
+    "COUNTY",
+    "ZIP",
+    "LAT",
+    "LON",
+    "DESCRIPTION (raw free text)"
+  ],
+  "privacy_controls": [
+    "Physically separated in-memory raw staging (zero raw bytes in curated DB)",
+    "Domain-separated HMAC-SHA256 pseudonyms with collision check (blanks never hashed)",
+    "All 17 direct PII columns + raw free text dropped before snapshot publish",
+    "Read-only API connection with enable_external_access=false & lock_configuration=true",
+    "Single disclosure gate suppressing counts 0..9 identically",
+    "Sanitized 422 validation errors (zero input reflection)",
+    "Session query-differencing warning detector + written production DP defense"
+  ]
+}

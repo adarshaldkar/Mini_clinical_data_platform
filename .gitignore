@@ -1,0 +1,44 @@
+# Raw clinical dataset & generated local artifacts (NEVER commit!)
+data/
+coherent-clinical-data-csv/
+*.zip
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.log
+private/
+
+# Secrets & local config
+.env
+*.key
+*.pem
+secret*.txt
+
+# Hackathon local scratch & pre-selection reference folders
+problem_statement/
+dumroo-hackathon-docs/
+clinguard-research-system-design/
+scripts/inspect_deep.py
+docs/README.md
+docs/problem-1-trading-decision-system.md
+docs/problem-2-ai-agent-network.md
+docs/analysis-and-recommendation.md
+docs/deep-dive-blueprints.md
+ClinGuard-Proposal-Dumroo-Hackathon-2026.pdf
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.schemathesis/
+htmlcov/
+.coverage
+
+# Node / frontend
+node_modules/
+dist/
+.vite/

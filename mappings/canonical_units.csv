@@ -1,0 +1,3 @@
+loinc_code,value_kind,canonical_unit,accepted_unit,conversion_type,factor,offset,min_exclusive,max_inclusive,source,notes
+4548-4,numeric,%,%,identity,1,0,0,100,LOINC/NGSP,Mandatory NGSP HbA1c % only; incompatible units (mg/dL mmol/mol blank) rejected as UNIT_MISMATCH
+59261-8,numeric,mmol/mol,mmol/mol,identity,1,0,0,500,LOINC/IFCC,Separate IFCC HbA1c code — never silently merged into 4548-4

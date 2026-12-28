@@ -1,0 +1,9 @@
+rxnorm_code,normalized_description,row_count_bucket,review_action
+757594,jolivette 28 day pack,>=10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+749762,seasonique 91 day pack,>=10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+749882,norinyl 1+50 28 day pack,>=10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+105078,penicillin g 375 mg/ml injectable solution,<10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+1366343,levonorgestrel 0.00354 mg/hr drug implant,<10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+1723208,10 ml alfentanil 0.5 mg/ml injection,<10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+1665227,20 ml ciprofloxacin 10 mg/ml injection,<10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED
+198767,pancreatin 600 mg oral tablet,<10,ADD_VERIFIED_MAPPING_OR_KEEP_UNMAPPED

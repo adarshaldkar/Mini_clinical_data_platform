@@ -1,0 +1,189 @@
+rxnorm_code,ingredient_code,ingredient_name,expected_keyword,source,notes
+105585,6851,methotrexate,methotrexate,NLM RxNav REST API (verified),methotrexate 2.5 MG Oral Tablet
+106258,5492,hydrocortisone,hydrocortisone,NLM RxNav REST API (verified),hydrocortisone 10 MG/ML Topical Cream
+106892,1605101,insulin isophane,humulin,NLM RxNav REST API (verified),insulin isophane; human 70 UNT/ML / insulin; regular; human 30 UNT/ML Injectable Suspension [Humulin]
+106892,253182,"insulin, regular, human",humulin,NLM RxNav REST API (verified),insulin isophane; human 70 UNT/ML / insulin; regular; human 30 UNT/ML Injectable Suspension [Humulin]
+141918,42330,terfenadine,terfenadine,NLM RxNav REST API (verified),terfenadine 60 MG Oral Tablet
+197319,519,allopurinol,allopurinol,NLM RxNav REST API (verified),allopurinol 100 MG Oral Tablet
+197361,17767,amlodipine,amlodipine,NLM RxNav REST API (verified),amlodipine 5 MG Oral Tablet
+197378,42328,astemizole,astemizole,NLM RxNav REST API (verified),astemizole 10 MG Oral Tablet
+197541,2683,colchicine,colchicine,NLM RxNav REST API (verified),colchicine 0.6 MG Oral Tablet
+197591,3322,diazepam,diazepam,NLM RxNav REST API (verified),diazepam 5 MG Oral Tablet
+197604,3407,digoxin,digoxin,NLM RxNav REST API (verified),digoxin 0.125 MG Oral Tablet
+198014,7258,naproxen,naproxen,NLM RxNav REST API (verified),naproxen 500 MG Oral Tablet
+198031,7407,nicotine,nicotine,NLM RxNav REST API (verified),24 HR nicotine 0.292 MG/HR Transdermal System
+198240,10324,tamoxifen,tamoxifen,NLM RxNav REST API (verified),tamoxifen 10 MG Oral Tablet
+198405,5640,ibuprofen,ibuprofen,NLM RxNav REST API (verified),ibuprofen 100 MG Oral Tablet
+200033,20352,carvedilol,carvedilol,NLM RxNav REST API (verified),carvedilol 25 MG Oral Tablet
+200064,72965,letrozole,letrozole,NLM RxNav REST API (verified),letrozole 2.5 MG Oral Tablet
+204892,2598,clonazepam,clonazepam,NLM RxNav REST API (verified),clonazepam 0.25 MG Oral Tablet
+205532,337623,dornase alfa,pulmozyme,NLM RxNav REST API (verified),dornase alfa 1 MG/ML Inhalation Solution [Pulmozyme]
+205923,105694,epoetin alfa,epogen,NLM RxNav REST API (verified),1 ML epoetin alfa 4000 UNT/ML Injection [Epogen]
+235389,6782,mestranol,mestranol,NLM RxNav REST API (verified),mestranol / norethynodrel
+235389,7515,norethynodrel,norethynodrel,NLM RxNav REST API (verified),mestranol / norethynodrel
+241834,3008,cyclosporine,cyclosporine,NLM RxNav REST API (verified),cyclosporine; modified 100 MG Oral Capsule
+243670,1191,aspirin,aspirin,NLM RxNav REST API (verified),aspirin 81 MG Oral Tablet
+259255,83367,atorvastatin,atorvastatin,NLM RxNav REST API (verified),atorvastatin 80 MG Oral Tablet
+308136,17767,amlodipine,amlodipine,NLM RxNav REST API (verified),amlodipine 2.5 MG Oral Tablet
+308182,723,amoxicillin,amoxicillin,NLM RxNav REST API (verified),amoxicillin 250 MG Oral Capsule
+308192,723,amoxicillin,amoxicillin,NLM RxNav REST API (verified),amoxicillin 500 MG Oral Tablet
+308971,2002,carbamazepine,tegretol,NLM RxNav REST API (verified),carbamazepine 20 MG/ML Oral Suspension [Tegretol]
+309043,2176,cefaclor,cefaclor,NLM RxNav REST API (verified),12 HR cefaclor 500 MG Extended Release Oral Tablet
+309045,2176,cefaclor,cefaclor,NLM RxNav REST API (verified),cefaclor 250 MG Oral Capsule
+309097,2194,cefuroxime,cefuroxime,NLM RxNav REST API (verified),cefuroxime 250 MG Oral Tablet
+309362,32968,clopidogrel,clopidogrel,NLM RxNav REST API (verified),clopidogrel 75 MG Oral Tablet
+309845,3322,diazepam,diazepam,NLM RxNav REST API (verified),diazepam 5 MG/ML Injectable Solution
+310261,258494,exemestane,exemestane,NLM RxNav REST API (verified),exemestane 25 MG Oral Tablet
+310325,24947,ferrous sulfate,ferrous,NLM RxNav REST API (verified),ferrous sulfate 325 MG Oral Tablet
+310385,4493,fluoxetine,fluoxetine,NLM RxNav REST API (verified),fluoxetine 20 MG Oral Capsule
+310436,4637,galantamine,galantamine,NLM RxNav REST API (verified),galantamine 4 MG Oral Tablet
+310798,5487,hydrochlorothiazide,hydrochlorothiazide,NLM RxNav REST API (verified),hydrochlorothiazide 25 MG Oral Tablet
+310965,5640,ibuprofen,ibuprofen,NLM RxNav REST API (verified),ibuprofen 200 MG Oral Tablet
+311372,28889,loratadine,loratadine,NLM RxNav REST API (verified),loratadine 10 MG Oral Tablet
+311700,6960,midazolam,midazolam,NLM RxNav REST API (verified),midazolam 1 MG/ML Injectable Solution
+311989,7454,nitrofurantoin,nitrofurantoin,NLM RxNav REST API (verified),nitrofurantoin 5 MG/ML Oral Suspension
+311995,7454,nitrofurantoin,nitrofurantoin,NLM RxNav REST API (verified),nitrofurantoin; macrocrystals 50 MG Oral Capsule
+312615,8640,prednisone,prednisone,NLM RxNav REST API (verified),prednisone 20 MG Oral Tablet
+312617,8640,prednisone,prednisone,NLM RxNav REST API (verified),prednisone 5 MG Oral Tablet
+312938,36437,sertraline,sertraline,NLM RxNav REST API (verified),sertraline 100 MG Oral Tablet
+312961,36567,simvastatin,simvastatin,NLM RxNav REST API (verified),simvastatin 20 MG Oral Tablet
+313002,9863,sodium chloride,sodium,NLM RxNav REST API (verified),sodium chloride 9 MG/ML Injectable Solution
+313185,10318,tacrine,tacrine,NLM RxNav REST API (verified),tacrine 10 MG Oral Capsule
+313782,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 325 MG Oral Tablet
+313820,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 160 MG Chewable Tablet
+313988,4603,furosemide,furosemide,NLM RxNav REST API (verified),furosemide 40 MG Oral Tablet
+314076,29046,lisinopril,lisinopril,NLM RxNav REST API (verified),lisinopril 10 MG Oral Tablet
+314077,29046,lisinopril,lisinopril,NLM RxNav REST API (verified),lisinopril 20 MG Oral Tablet
+314231,36567,simvastatin,simvastatin,NLM RxNav REST API (verified),simvastatin 10 MG Oral Tablet
+389221,14584,etonogestrel,etonogestrel,NLM RxNav REST API (verified),etonogestrel 68 MG Drug Implant
+477045,2400,chlorpheniramine,chlorpheniramine,NLM RxNav REST API (verified),chlorpheniramine maleate 2 MG/ML Oral Solution
+483438,187832,pregabalin,pregabalin,NLM RxNav REST API (verified),pregabalin 100 MG Oral Capsule
+542347,6026,isoflurane,isoflurane,NLM RxNav REST API (verified),isoflurane 999 MG/ML Inhalation Solution
+562251,48203,clavulanate,clavulanate,NLM RxNav REST API (verified),amoxicillin 250 MG / clavulanate 125 MG Oral Tablet
+562251,723,amoxicillin,amoxicillin,NLM RxNav REST API (verified),amoxicillin 250 MG / clavulanate 125 MG Oral Tablet
+562366,27340,desflurane,desflurane,NLM RxNav REST API (verified),desflurane 1000 MG/ML Inhalation Solution
+583214,56946,paclitaxel,paclitaxel,NLM RxNav REST API (verified),paclitaxel 100 MG Injection
+596926,72625,duloxetine,duloxetine,NLM RxNav REST API (verified),duloxetine 20 MG Delayed Release Oral Capsule
+608139,38400,atomoxetine,atomoxetine,NLM RxNav REST API (verified),atomoxetine 100 MG Oral Capsule
+665078,28889,loratadine,loratadine,NLM RxNav REST API (verified),loratadine 5 MG Chewable Tablet
+705129,4917,nitroglycerin,nitroglycerin,NLM RxNav REST API (verified),nitroglycerin 0.4 MG/ACTUAT Mucosal Spray
+727762,282357,fulvestrant,fulvestrant,NLM RxNav REST API (verified),5 ML fulvestrant 50 MG/ML Prefilled Syringe
+748856,11636,drospirenone,yaz,NLM RxNav REST API (verified),{24 (drospirenone 3 MG / ethinyl estradiol 0.02 MG Oral Tablet) / 4 (inert ingredients 1 MG Oral Tablet) } Pack [Yaz 28 
+748856,4124,ethinyl estradiol,yaz,NLM RxNav REST API (verified),{24 (drospirenone 3 MG / ethinyl estradiol 0.02 MG Oral Tablet) / 4 (inert ingredients 1 MG Oral Tablet) } Pack [Yaz 28 
+748879,4124,ethinyl estradiol,levora,NLM RxNav REST API (verified),{21 (ethinyl estradiol 0.03 MG / levonorgestrel 0.15 MG Oral Tablet) / 7 (inert ingredients 1 MG Oral Tablet) } Pack [Le
+748879,6373,levonorgestrel,levora,NLM RxNav REST API (verified),{21 (ethinyl estradiol 0.03 MG / levonorgestrel 0.15 MG Oral Tablet) / 7 (inert ingredients 1 MG Oral Tablet) } Pack [Le
+748962,7514,norethindrone,camila,NLM RxNav REST API (verified),{28 (norethindrone 0.35 MG Oral Tablet) } Pack [Camila 28 Day]
+749785,31994,norgestimate,ortho,NLM RxNav REST API (verified),{7 (ethinyl estradiol 0.035 MG / norgestimate 0.18 MG Oral Tablet) / 7 (ethinyl estradiol 0.035 MG / norgestimate 0.215 
+749785,4124,ethinyl estradiol,ortho,NLM RxNav REST API (verified),{7 (ethinyl estradiol 0.035 MG / norgestimate 0.18 MG Oral Tablet) / 7 (ethinyl estradiol 0.035 MG / norgestimate 0.215 
+751905,31994,norgestimate,trinessa,NLM RxNav REST API (verified),{7 (ethinyl estradiol 0.035 MG / norgestimate 0.18 MG Oral Tablet) / 7 (ethinyl estradiol 0.035 MG / norgestimate 0.215 
+751905,4124,ethinyl estradiol,trinessa,NLM RxNav REST API (verified),{7 (ethinyl estradiol 0.035 MG / norgestimate 0.18 MG Oral Tablet) / 7 (ethinyl estradiol 0.035 MG / norgestimate 0.215 
+752899,42375,leuprolide,leuprolide,NLM RxNav REST API (verified),0.25 ML leuprolide acetate 30 MG/ML Prefilled Syringe
+789980,733,ampicillin,ampicillin,NLM RxNav REST API (verified),ampicillin 100 MG/ML Injectable Solution
+807283,6373,levonorgestrel,mirena,NLM RxNav REST API (verified),levonorgestrel 0.000833 MG/HR Intrauterine System [Mirena]
+831533,7514,norethindrone,errin,NLM RxNav REST API (verified),{28 (norethindrone 0.35 MG Oral Tablet) } Pack [Errin 28 Day]
+833036,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 750 MG / hydrocodone bitartrate 7.5 MG Oral Tablet
+833036,5489,hydrocodone,hydrocodone,NLM RxNav REST API (verified),acetaminophen 750 MG / hydrocodone bitartrate 7.5 MG Oral Tablet
+833135,588250,milnacipran,milnacipran,NLM RxNav REST API (verified),milnacipran hydrochloride 100 MG Oral Tablet
+834061,7984,penicillin v,penicillin,NLM RxNav REST API (verified),penicillin V potassium 250 MG Oral Tablet
+834102,7984,penicillin v,penicillin,NLM RxNav REST API (verified),penicillin V potassium 500 MG Oral Tablet
+834357,703,amiodarone,amiodarone,NLM RxNav REST API (verified),3 ML amiodarone hydrochloride 50 MG/ML Prefilled Syringe
+849574,7258,naproxen,naproxen,NLM RxNav REST API (verified),naproxen sodium 220 MG Oral Tablet
+855332,11289,warfarin,warfarin,NLM RxNav REST API (verified),warfarin sodium 5 MG Oral Tablet
+856980,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 300 MG / hydrocodone bitartrate 10 MG Oral Tablet
+856980,5489,hydrocodone,hydrocodone,NLM RxNav REST API (verified),acetaminophen 300 MG / hydrocodone bitartrate 10 MG Oral Tablet
+856987,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 300 MG / hydrocodone bitartrate 5 MG Oral Tablet
+856987,5489,hydrocodone,hydrocodone,NLM RxNav REST API (verified),acetaminophen 300 MG / hydrocodone bitartrate 5 MG Oral Tablet
+857005,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 325 MG / hydrocodone bitartrate 7.5 MG Oral Tablet
+857005,5489,hydrocodone,hydrocodone,NLM RxNav REST API (verified),acetaminophen 325 MG / hydrocodone bitartrate 7.5 MG Oral Tablet
+860975,6809,metformin,metformin,NLM RxNav REST API (verified),24 HR metformin hydrochloride 500 MG Extended Release Oral Tablet
+860981,6809,metformin,metformin,NLM RxNav REST API (verified),24 HR metformin hydrochloride 750 MG Extended Release Oral Tablet
+861004,6809,metformin,metformin,NLM RxNav REST API (verified),metformin hydrochloride 1000 MG Oral Tablet
+861007,6809,metformin,metformin,NLM RxNav REST API (verified),metformin hydrochloride 500 MG Oral Tablet
+861010,6809,metformin,metformin,NLM RxNav REST API (verified),metformin hydrochloride 850 MG Oral Tablet
+861467,6754,meperidine,meperidine,NLM RxNav REST API (verified),meperidine hydrochloride 50 MG Oral Tablet
+861748,4815,glyburide,glyburide,NLM RxNav REST API (verified),glyburide 2.5 MG / metformin hydrochloride 500 MG Oral Tablet
+861748,6809,metformin,metformin,NLM RxNav REST API (verified),glyburide 2.5 MG / metformin hydrochloride 500 MG Oral Tablet
+865098,86009,insulin lispro,humalog,NLM RxNav REST API (verified),insulin lispro 100 UNT/ML Injectable Solution [Humalog]
+895994,41126,fluticasone,fluticasone,NLM RxNav REST API (verified),120 ACTUAT fluticasone propionate 0.044 MG/ACTUAT Metered Dose Inhaler
+896209,36117,salmeterol,salmeterol,NLM RxNav REST API (verified),60 ACTUAT fluticasone propionate 0.25 MG/ACTUAT / salmeterol 0.05 MG/ACTUAT Dry Powder Inhaler
+896209,41126,fluticasone,fluticasone,NLM RxNav REST API (verified),60 ACTUAT fluticasone propionate 0.25 MG/ACTUAT / salmeterol 0.05 MG/ACTUAT Dry Powder Inhaler
+897122,475968,liraglutide,liraglutide,NLM RxNav REST API (verified),3 ML liraglutide 6 MG/ML Pen Injector
+897718,11170,verapamil,verapamil,NLM RxNav REST API (verified),verapamil hydrochloride 40 MG
+904419,46041,alendronate,alendron,NLM RxNav REST API (verified),alendronic acid 10 MG Oral Tablet
+966222,10582,levothyroxine,levothyroxine,NLM RxNav REST API (verified),levothyroxine sodium 0.075 MG Oral Tablet
+978950,22968,dienogest,natazia,NLM RxNav REST API (verified),{5 (dienogest 2 MG / estradiol valerate 2 MG Oral Tablet) / 17 (dienogest 3 MG / estradiol valerate 2 MG Oral Tablet) / 
+978950,4083,estradiol,natazia,NLM RxNav REST API (verified),{5 (dienogest 2 MG / estradiol valerate 2 MG Oral Tablet) / 17 (dienogest 3 MG / estradiol valerate 2 MG Oral Tablet) / 
+979492,52175,losartan,losartan,NLM RxNav REST API (verified),losartan potassium 50 MG Oral Tablet
+996740,6719,memantine,memantine,NLM RxNav REST API (verified),memantine hydrochloride 2 MG/ML Oral Solution
+997223,135447,donepezil,donepezil,NLM RxNav REST API (verified),donepezil hydrochloride 10 MG Oral Tablet
+997488,87636,fexofenadine,fexofenadine,NLM RxNav REST API (verified),fexofenadine hydrochloride 30 MG Oral Tablet
+997501,87636,fexofenadine,fexofenadine,NLM RxNav REST API (verified),fexofenadine hydrochloride 60 MG Oral Tablet
+1000126,6691,medroxyprogesterone,medroxyprogesterone,NLM RxNav REST API (verified),1 ML medroxyprogesterone acetate 150 MG/ML Injection
+1014676,20610,cetirizine,cetirizine,NLM RxNav REST API (verified),cetirizine hydrochloride 5 MG Oral Tablet
+1014678,20610,cetirizine,cetirizine,NLM RxNav REST API (verified),cetirizine hydrochloride 10 MG Oral Tablet
+1043400,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 21.7 MG/ML / dextromethorphan hydrobromide 1 MG/ML / doxylamine succinate 0.417 MG/ML Oral Solution
+1043400,3289,dextromethorphan,dextromethorphan,NLM RxNav REST API (verified),acetaminophen 21.7 MG/ML / dextromethorphan hydrobromide 1 MG/ML / doxylamine succinate 0.417 MG/ML Oral Solution
+1043400,3642,doxylamine,doxylamine,NLM RxNav REST API (verified),acetaminophen 21.7 MG/ML / dextromethorphan hydrobromide 1 MG/ML / doxylamine succinate 0.417 MG/ML Oral Solution
+1043563,6809,metformin,metformin,NLM RxNav REST API (verified),24 HR metformin hydrochloride 1000 MG / saxagliptin 2.5 MG Extended Release Oral Tablet
+1043563,857974,saxagliptin,saxagliptin,NLM RxNav REST API (verified),24 HR metformin hydrochloride 1000 MG / saxagliptin 2.5 MG Extended Release Oral Tablet
+1049221,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 325 MG / oxycodone hydrochloride 5 MG Oral Tablet
+1049221,7804,oxycodone,oxycodone,NLM RxNav REST API (verified),acetaminophen 325 MG / oxycodone hydrochloride 5 MG Oral Tablet
+1049630,3498,diphenhydramine,diphenhydramine,NLM RxNav REST API (verified),diphenhydramine hydrochloride 25 MG Oral Tablet
+1049635,161,acetaminophen,acetaminophen,NLM RxNav REST API (verified),acetaminophen 325 MG / oxycodone hydrochloride 2.5 MG Oral Tablet
+1049635,7804,oxycodone,oxycodone,NLM RxNav REST API (verified),acetaminophen 325 MG / oxycodone hydrochloride 2.5 MG Oral Tablet
+1091392,6901,methylphenidate,methylphenidate,NLM RxNav REST API (verified),methylphenidate hydrochloride 20 MG Oral Tablet
+1094107,8120,phenazopyridine,phenazopyridine,NLM RxNav REST API (verified),phenazopyridine hydrochloride 100 MG Oral Tablet
+1100184,135447,donepezil,donepezil,NLM RxNav REST API (verified),donepezil hydrochloride 23 MG Oral Tablet
+1114085,77655,zoledronic acid,zoledronic,NLM RxNav REST API (verified),100 ML zoledronic acid 0.04 MG/ML Injection
+1190795,1223,atropine,atropine,NLM RxNav REST API (verified),1 ML atropine sulfate 1 MG/ML Injection
+1234995,68139,rocuronium,rocuronium,NLM RxNav REST API (verified),rocuronium bromide 10 MG/ML Injectable Solution
+1359133,24941,ferrous fumarate,estrostep,NLM RxNav REST API (verified),{5 (ethinyl estradiol 0.02 MG / norethindrone acetate 1 MG Oral Tablet) / 7 (ethinyl estradiol 0.03 MG / norethindrone a
+1359133,4124,ethinyl estradiol,estrostep,NLM RxNav REST API (verified),{5 (ethinyl estradiol 0.02 MG / norethindrone acetate 1 MG Oral Tablet) / 7 (ethinyl estradiol 0.03 MG / norethindrone a
+1359133,7514,norethindrone,estrostep,NLM RxNav REST API (verified),{5 (ethinyl estradiol 0.02 MG / norethindrone acetate 1 MG Oral Tablet) / 7 (ethinyl estradiol 0.03 MG / norethindrone a
+1362805,11258,vitamin k,vitamin,NLM RxNav REST API (verified),calcium carbonate 1250 MG / cholecalciferol 1000 UNT / vitamin K 0.4 MG Chewable Tablet
+1362805,1897,calcium carbonate,calcium,NLM RxNav REST API (verified),calcium carbonate 1250 MG / cholecalciferol 1000 UNT / vitamin K 0.4 MG Chewable Tablet
+1362805,2418,cholecalciferol,cholecalciferol,NLM RxNav REST API (verified),calcium carbonate 1250 MG / cholecalciferol 1000 UNT / vitamin K 0.4 MG Chewable Tablet
+1363309,2400,chlorpheniramine,chlorpheniramine,NLM RxNav REST API (verified),chlorpheniramine maleate 4 MG Oral Tablet
+1367439,14584,etonogestrel,nuvaring,NLM RxNav REST API (verified),21 DAY ethinyl estradiol 0.000625 MG/HR / etonogestrel 0.005 MG/HR Vaginal System [NuvaRing]
+1367439,4124,ethinyl estradiol,nuvaring,NLM RxNav REST API (verified),21 DAY ethinyl estradiol 0.000625 MG/HR / etonogestrel 0.005 MG/HR Vaginal System [NuvaRing]
+1373463,1373458,canagliflozin,canagliflozin,NLM RxNav REST API (verified),canagliflozin 100 MG Oral Tablet
+1534809,326374,norelgestromin,norelgestromin,NLM RxNav REST API (verified),168 HR ethinyl estradiol 0.00146 MG/HR / norelgestromin 0.00625 MG/HR Transdermal System
+1534809,4124,ethinyl estradiol,ethinyl,NLM RxNav REST API (verified),168 HR ethinyl estradiol 0.00146 MG/HR / norelgestromin 0.00625 MG/HR Transdermal System
+1599803,135447,donepezil,donepezil,NLM RxNav REST API (verified),24 HR donepezil hydrochloride 10 MG / memantine hydrochloride 28 MG Extended Release Oral Capsule
+1599803,6719,memantine,memantine,NLM RxNav REST API (verified),24 HR donepezil hydrochloride 10 MG / memantine hydrochloride 28 MG Extended Release Oral Capsule
+1601380,1601374,palbociclib,palbociclib,NLM RxNav REST API (verified),palbociclib 100 MG Oral Capsule
+1605257,6373,levonorgestrel,liletta,NLM RxNav REST API (verified),levonorgestrel 0.000813 MG/HR Intrauterine System [Liletta]
+1650142,3640,doxycycline,doxycycline,NLM RxNav REST API (verified),doxycycline monohydrate 100 MG Oral Tablet
+1652673,3640,doxycycline,doxycycline,NLM RxNav REST API (verified),doxycycline monohydrate 50 MG Oral Tablet
+1656354,1656328,sacubitril,sacubitril,NLM RxNav REST API (verified),sacubitril 97 MG / valsartan 103 MG Oral Tablet
+1656354,69749,valsartan,valsartan,NLM RxNav REST API (verified),sacubitril 97 MG / valsartan 103 MG Oral Tablet
+1659149,37617,tazobactam,tazobactam,NLM RxNav REST API (verified),piperacillin 4000 MG / tazobactam 500 MG Injection
+1659149,8339,piperacillin,piperacillin,NLM RxNav REST API (verified),piperacillin 4000 MG / tazobactam 500 MG Injection
+1659263,5224,heparin,heparin,NLM RxNav REST API (verified),1 ML heparin sodium; porcine 5000 UNT/ML Injection
+1660014,3992,epinephrine,epinephrine,NLM RxNav REST API (verified),1 ML epinephrine 1 MG/ML Injection
+1719286,4603,furosemide,furosemide,NLM RxNav REST API (verified),10 ML furosemide 10 MG/ML Injection
+1729584,73032,remifentanil,remifentanil,NLM RxNav REST API (verified),remifentanil 2 MG Injection
+1732136,7052,morphine,morphine,NLM RxNav REST API (verified),1 ML morphine sulfate 5 MG/ML Injection
+1732186,3995,epirubicin,epirubicin,NLM RxNav REST API (verified),100 ML epirubicin hydrochloride 2 MG/ML Injection
+1734340,4179,etoposide,etoposide,NLM RxNav REST API (verified),etoposide 100 MG Injection
+1734919,3002,cyclophosphamide,cyclophosphamide,NLM RxNav REST API (verified),cyclophosphamide 1000 MG Injection
+1735006,4337,fentanyl,fentanyl,NLM RxNav REST API (verified),10 ML fentanyl 0.05 MG/ML Injection
+1736776,32592,oxaliplatin,oxaliplatin,NLM RxNav REST API (verified),10 ML oxaliplatin 5 MG/ML Injection
+1736854,2555,cisplatin,cisplatin,NLM RxNav REST API (verified),cisplatin 50 MG Injection
+1740467,26225,ondansetron,ondansetron,NLM RxNav REST API (verified),2 ML ondansetron 2 MG/ML Injection
+1790099,3639,doxorubicin,doxorubicin,NLM RxNav REST API (verified),10 ML doxorubicin hydrochloride 2 MG/ML Injection
+1803932,6313,leucovorin,leucovorin,NLM RxNav REST API (verified),leucovorin 100 MG Injection
+1804799,8410,alteplase,alteplase,NLM RxNav REST API (verified),alteplase 100 MG Injection
+1808217,8782,propofol,propofol,NLM RxNav REST API (verified),100 ML propofol 10 MG/ML Injection
+1809104,56795,sufentanil,sufentanil,NLM RxNav REST API (verified),5 ML sufentanil 0.05 MG/ML Injection
+1856546,6373,levonorgestrel,kyleena,NLM RxNav REST API (verified),levonorgestrel 0.000729 MG/HR Intrauterine System [Kyleena]
+1860154,7804,oxycodone,oxycodone,NLM RxNav REST API (verified),Abuse-Deterrent 12 HR oxycodone hydrochloride 15 MG Extended Release Oral Tablet
+1860480,72962,docetaxel,docetaxel,NLM RxNav REST API (verified),1 ML docetaxel 20 MG/ML Injection
+1870230,3992,epinephrine,epinephrine,NLM RxNav REST API (verified),NDA020800 0.3 ML epinephrine 1 MG/ML Auto-Injector
+1873983,1873916,ribociclib,ribociclib,NLM RxNav REST API (verified),ribociclib 200 MG Oral Tablet
+1940648,1940643,neratinib,neratinib,NLM RxNav REST API (verified),neratinib 40 MG Oral Tablet
+1946840,1946825,abemaciclib,verzenio,NLM RxNav REST API (verified),abemaciclib 100 MG Oral Tablet [Verzenio]
+2001499,11248,vitamin b12,vitamin,NLM RxNav REST API (verified),vitamin B12 5 MG/ML Injectable Solution
+2119714,224905,trastuzumab,trastuzumab,NLM RxNav REST API (verified),5 ML hyaluronidase-oysk 2000 UNT/ML / trastuzumab-oysk 120 MG/ML Injection
+2119714,5464,hyaluronidase,hyaluronidase,NLM RxNav REST API (verified),5 ML hyaluronidase-oysk 2000 UNT/ML / trastuzumab-oysk 120 MG/ML Injection
+2123111,435,albuterol,albuterol,NLM RxNav REST API (verified),NDA020503 200 ACTUAT albuterol 0.09 MG/ACTUAT Metered Dose Inhaler
