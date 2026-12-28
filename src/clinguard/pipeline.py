@@ -30,7 +30,6 @@ import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -320,7 +319,7 @@ def _acquire_build_lock(private_dir: Path) -> Path:
             if age > _LOCK_STALE_SECONDS:
                 lock_path.unlink(missing_ok=True)
                 continue
-            raise RuntimeError("Another ClinGuard build is already running (lock file present).")
+            raise RuntimeError("Another ClinGuard build is already running (lock file present).") from None
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(f"pid={os.getpid()} started={datetime.now(timezone.utc).isoformat()}\n")
         return lock_path

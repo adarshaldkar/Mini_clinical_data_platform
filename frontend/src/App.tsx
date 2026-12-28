@@ -82,6 +82,7 @@ export default function App() {
   const [questionText, setQuestionText] = useState('')
   const [chatTurns, setChatTurns] = useState<{ role: 'user' | 'assistant'; content: string }[]>([])
   const [chatLoading, setChatLoading] = useState(false)
+  const [aiProposalKey, setAiProposalKey] = useState<string | null>(null)
 
   const runValidationLab = async () => {
     setLabLoading(true)
@@ -236,6 +237,12 @@ export default function App() {
         return
       }
       setQueryResult(data)
+      if (aiProposalKey && aiProposalKey === formKeySnapshot) {
+        const reply = res.status === 403 ? 'That cohort is below the privacy threshold, so its count is suppressed.' :
+          res.ok && typeof data?.patient_count === 'number' ? `The reviewed query matched ${data.patient_count} distinct patients.` :
+          'The query could not be completed. Check the result panel for details.'
+        setChatTurns((turns) => [...turns, { role: 'assistant', content: reply }])
+      }
       await refreshAudit()
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
@@ -308,14 +315,17 @@ export default function App() {
       setChatTurns((turns) => [...turns, { role: 'assistant', content: reply }])
       if (data.status === 'ready' && data.query) {
         const q = data.query
-        setConditionCode(q.condition_code ?? '')
-        setGenericDrug(q.generic_drug ?? '')
-        setLabCode(q.lab_code ?? '')
-        setLabUnit(q.lab_unit ?? '')
-        setLabOp(q.lab_op ?? '>')
-        setLabValue(q.lab_value == null ? '' : String(q.lab_value))
-        setMinAge(q.min_age_at_first_drug == null ? '' : String(q.min_age_at_first_drug))
-        setTemporalRule(q.temporal_rule ?? 'any')
+        const form: QueryFormState = {
+          conditionCode: q.condition_code ?? '', genericDrug: q.generic_drug ?? '',
+          labCode: q.lab_code ?? '', labUnit: q.lab_unit ?? '', labOp: q.lab_op ?? '>',
+          labValue: q.lab_value == null ? '' : String(q.lab_value),
+          minAge: q.min_age_at_first_drug == null ? '' : String(q.min_age_at_first_drug),
+          temporalRule: q.temporal_rule ?? 'any',
+        }
+        setConditionCode(form.conditionCode); setGenericDrug(form.genericDrug); setLabCode(form.labCode)
+        setLabUnit(form.labUnit); setLabOp(form.labOp); setLabValue(form.labValue)
+        setMinAge(form.minAge); setTemporalRule(form.temporalRule)
+        setAiProposalKey(JSON.stringify(form))
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Local AI request failed.'
@@ -327,6 +337,7 @@ export default function App() {
 
   const clearAllFilters = () => {
     cancelPendingQuery()
+    setAiProposalKey(null)
     setConditionCode('')
     setGenericDrug('')
     setLabCode('')
@@ -712,7 +723,7 @@ export default function App() {
         <div className="grid gap-6 lg:grid-cols-5">
           <section className="space-y-3 rounded-2xl border border-teal-500/30 bg-slate-900/70 p-6 lg:col-span-5">
             <h2 className="text-base font-semibold text-white">Ask the local AI research assistant</h2>
-            <p className="text-sm text-slate-400">Your question is processed by local Ollama. Review the proposed filters below before running. Unsupported or ambiguous criteria require clarification; avoid entering patient identifiers.</p>
+            <p className="text-sm text-slate-400">Ask about supported diagnoses, medications or lab results, for example “How many patients with hypertension take lisinopril?” or “How many have cholesterol above 200 mg/dL?” For other conditions and tests, include the SNOMED or LOINC code. Your question stays local. Review all proposed filters before running; avoid patient identifiers.</p>
             <div className="space-y-2" aria-live="polite">{chatTurns.map((turn, index) => <div key={index} className={`rounded-lg px-3 py-2 text-sm ${turn.role === 'user' ? 'bg-slate-800 text-white' : 'bg-teal-950/50 text-teal-100'}`}><strong>{turn.role === 'user' ? 'You' : 'Assistant'}:</strong> {turn.content}</div>)}</div>
             <label htmlFor="clinical-question" className="sr-only">Clinical question</label>
             <textarea id="clinical-question" value={questionText} disabled={chatLoading} maxLength={2000} onChange={(e) => { setQuestionText(e.target.value); clearAllFilters() }} rows={3} placeholder="How many patients with hypertension have taken metformin?" className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />

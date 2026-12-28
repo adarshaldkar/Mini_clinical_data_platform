@@ -172,6 +172,12 @@ def main(argv: list[str] | None = None) -> int:
         db_path = _resolve_db_arg(args.db, args.private_dir)
         os.environ["CLINGUARD_DB_PATH"] = str(db_path)
         os.environ["CLINGUARD_PRIVATE_DIR"] = str(Path(args.private_dir))
+        print("=== CLINGUARD API SERVER STARTING ===", flush=True)
+        print(f"API Base URL     : http://{args.host}:{args.port}", flush=True)
+        print(f"OpenAPI Docs     : http://{args.host}:{args.port}/docs", flush=True)
+        print(f"Published DB     : {db_path.name} (read-only hardened)", flush=True)
+        print(f"Live Log File    : {Path(args.private_dir) / 'logs' / 'clinguard.log'}", flush=True)
+        print("Live request, 6-step query, validation-lab, and assistant traces will print below.", flush=True)
         uvicorn.run("clinguard.api:app", host=args.host, port=args.port, reload=False)
         return 0
 

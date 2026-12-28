@@ -34,6 +34,20 @@ class _PIIRedactingFilter(logging.Filter):
         return True
 
 
+class _FlushingPrintHandler(logging.Handler):
+    """Immediately prints formatted stage/step traces to stderr with flush=True.
+
+    Using stderr guarantees live real-time terminal visibility across uvicorn, CLI runs,
+    attack scripts, and `pytest -s` without polluting JSON stdout of CLI subcommands.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            print(self.format(record), file=sys.stderr, flush=True)
+        except Exception:
+            self.handleError(record)
+
+
 def configure_logging(level: str | None = None, log_file: Path | None = None) -> logging.Logger:
     """Configure the root `clinguard` logger once cleanly (idempotent)."""
     root_logger = logging.getLogger("clinguard")
@@ -48,9 +62,9 @@ def configure_logging(level: str | None = None, log_file: Path | None = None) ->
     )
     redactor = _PIIRedactingFilter()
 
-    has_stream = any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler) for h in root_logger.handlers)
+    has_stream = any(isinstance(h, _FlushingPrintHandler) for h in root_logger.handlers)
     if not has_stream:
-        sh = logging.StreamHandler(sys.stderr)
+        sh = _FlushingPrintHandler()
         sh.setFormatter(fmt)
         sh.addFilter(redactor)
         root_logger.addHandler(sh)

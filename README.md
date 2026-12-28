@@ -1,5 +1,11 @@
 # ClinGuard — Privacy-Preserving Clinical Data Platform (`v0.2.0`)
 
+## Local AI research assistant
+
+The Cohort Explorer includes an optional local Ollama assistant. Install and start Ollama with the `llama3.2:latest` model available (`ollama list`); set `CLINGUARD_OLLAMA_MODEL` if you use a different locally installed model. Restart the ClinGuard API after setting environment variables. Ollama listens on `127.0.0.1:11434`; the API sends the question and public terminology mappings to that local service, not the clinical rows or an external AI provider.
+
+Ask a research question, inspect the proposed structured filters and preview, then click **Run Safe Aggregate Query**. The count is computed by DuckDB through the existing disclosure gate, not invented by the model. The assistant supports only the engine's available combinations (one diagnosis, one drug, one lab threshold, minimum age at first drug, and supported timing rules). It should ask for clarification or refuse unsupported requests. The model can still misunderstand or omit details: users must review every proposed filter. Avoid entering patient identifiers; the project is a synthetic-data research prototype. The first model request may take longer while the model loads.
+
 > **Dumroo Hackathon 2026 · Problem 3 (Healthcare)**
 > Physically separated DuckDB ETL pipeline, versioned immutable snapshots, config-driven research question (`mappings/research_question.json`), independent RFC-4180 CSV row counting & zero-silent-drop disposition ledger, verified RxNorm/LOINC terminology & lab-unit governance, strict `DECIMAL(18, 6)` grammar, domain-separated HMAC-SHA256 identifier replacement, unified `>=10` disclosure floor, hardened read-only FastAPI API, true raw-CSV membership-set pure-Python oracle, Reproducible Evidence Manifest, live Validation Lab, and React + Recharts dashboard.
 

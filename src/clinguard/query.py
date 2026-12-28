@@ -61,12 +61,12 @@ class CohortQueryRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    condition_code: str | None = Field(default=None, max_length=32)
-    generic_drug: str | None = Field(default=None, max_length=80)
-    lab_code: str | None = Field(default=None, max_length=32)
+    condition_code: str | None = Field(default=None, min_length=1, max_length=32)
+    generic_drug: str | None = Field(default=None, min_length=1, max_length=80)
+    lab_code: str | None = Field(default=None, min_length=1, max_length=32)
     lab_op: ComparisonOp | None = Field(default=None)
     lab_value: Decimal | None = Field(default=None)
-    lab_unit: str | None = Field(default=None, max_length=32)
+    lab_unit: str | None = Field(default=None, min_length=1, max_length=32)
     min_age_at_first_drug: int | None = Field(default=None, ge=0, le=130)
     temporal_rule: TemporalRule = Field(default=TemporalRule.ANY)
     session_id: str = Field(default="default", max_length=64)
@@ -209,14 +209,20 @@ def _check_differencing(session_token: str, query_sig: str, count: int, min_size
 
 
 def open_hardened_readonly(db_path: Path) -> duckdb.DuckDBPyConnection:
-    """Open immutable DuckDB snapshot read-only with external access disabled and config locked (P30)."""
+    """Open immutable DuckDB snapshot read-only with external access disabled, config locked, and bounded threads (P30)."""
     # DuckDB shares database configuration between connections in one process.
-    # Supplying both settings at connect time avoids racing concurrent SETs
-    # after another request has locked the configuration.
+    # Supplying identical hardened settings at connect time avoids racing concurrent SETs
+    # after another request has locked the configuration, and bounding threads prevents OOM
+    # when external disk spilling is disabled under concurrent load.
+    threads = str(max(1, int(os.getenv("CLINGUARD_DUCKDB_THREADS", "2"))))
     return duckdb.connect(
         str(db_path),
         read_only=True,
-        config={"enable_external_access": "false", "lock_configuration": "true"},
+        config={
+            "enable_external_access": "false",
+            "lock_configuration": "true",
+            "threads": threads,
+        },
     )
 
 
@@ -372,23 +378,26 @@ def run_safe_cohort_query(
         filter_summary,
     )
 
-    t_pol = time.perf_counter()
-    enforced_min = resolve_effective_min_cohort_size(db_path, min_cohort_size)
-    pol_ms = round((time.perf_counter() - t_pol) * 1000, 2)
-    log.info(
-        "[QUERY STEP 2/6 POLICY] sig=%s | effective_min_cohort_size=%d (hard_floor>=10) | %.2fms",
-        query_sig,
-        enforced_min,
-        pol_ms,
-    )
-
+    runtime_val = validate_min_cohort_size(min_cohort_size)
     t_open = time.perf_counter()
     con = open_hardened_readonly(db_path)
     open_ms = round((time.perf_counter() - t_open) * 1000, 2)
     plan_notes: list[str] = []
     try:
+        t_pol = time.perf_counter()
         meta_row = con.execute("SELECT value_json FROM pipeline_meta WHERE key='quality_summary'").fetchone()
-        run_id = json.loads(meta_row[0]).get("run_id") if meta_row else None
+        meta_obj = json.loads(meta_row[0]) if meta_row else {}
+        run_id = meta_obj.get("run_id")
+        raw_snap_min = meta_obj.get("min_cohort_size")
+        snapshot_val = validate_min_cohort_size(raw_snap_min) if raw_snap_min is not None else HARD_MIN_COHORT_FLOOR
+        enforced_min = max(HARD_MIN_COHORT_FLOOR, snapshot_val, runtime_val)
+        pol_ms = round((time.perf_counter() - t_pol) * 1000, 2)
+        log.info(
+            "[QUERY STEP 2/6 POLICY] sig=%s | effective_min_cohort_size=%d (hard_floor>=10) | %.2fms",
+            query_sig,
+            enforced_min,
+            pol_ms,
+        )
         log.info(
             "[QUERY STEP 3/6 DB_OPEN] sig=%s | snapshot_run=%s | read_only=True | external_access=False | %.2fms",
             query_sig,

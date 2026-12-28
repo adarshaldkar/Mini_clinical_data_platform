@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import operator
+import time
 from collections import Counter
 from datetime import date
 from decimal import Decimal
@@ -314,14 +315,24 @@ def verify_raw_csv_oracle_parity(
     Verify true end-to-end differential parity between raw CSV pure-Python oracle and DuckDB snapshot:
     checks BOTH count equality AND exact HMAC-projected qualifying patient_key set equality!
     """
+    t0 = time.perf_counter()
+    log.info("[ORACLE PARITY START] Running independent pure-Python raw-CSV scan vs DuckDB curated SQL")
     rq = rq or load_research_question(mappings_dir)
     secret = load_or_create_secret(secret_path)
     raw_ids = compute_required_cohort_from_raw_csvs(data_dir, mappings_dir=mappings_dir, rq=rq)
     raw_keys = {pseudonymize_id(secret, "patient", rid, prefix="P_", length=32) for rid in raw_ids}
     sql_keys = _compute_internal_cohort_keys(db_path, get_required_research_question(mappings_dir))
+    count_match = len(raw_keys) == len(sql_keys)
+    membership_match = raw_keys == sql_keys
+    log.info(
+        "[ORACLE PARITY DONE] count_match=%s | membership_match=%s | elapsed=%.2fs",
+        count_match,
+        membership_match,
+        time.perf_counter() - t0,
+    )
     return {
         "oracle_count": len(raw_keys),
         "sql_count": len(sql_keys),
-        "count_match": len(raw_keys) == len(sql_keys),
-        "membership_match": raw_keys == sql_keys,
+        "count_match": count_match,
+        "membership_match": membership_match,
     }

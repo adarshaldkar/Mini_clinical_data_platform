@@ -16,8 +16,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from decimal import Decimal
+
 from clinguard.config import PipelineConfig
+from clinguard.logging_config import get_logger
 from clinguard.pipeline import run_pipeline
+
+log = get_logger("clinguard.validation_lab")
 from clinguard.query import (
     CohortQueryRequest,
     ComparisonOp,
@@ -25,7 +30,6 @@ from clinguard.query import (
     TemporalRule,
     run_safe_cohort_query,
 )
-from decimal import Decimal
 
 
 def _write_csv(path: Path, headers: list[str], rows: list[list[str]]) -> None:
@@ -77,6 +81,7 @@ def _create_isolated_fixture(folder: Path, n_valid: int = 10) -> None:
 def run_validation_lab_suite() -> dict[str, Any]:
     """Execute all real adversarial scenarios in a clean temporary sandbox."""
     t0 = time.perf_counter()
+    log.info("[VALIDATION LAB START] Building isolated synthetic sandbox (11 valid patients + injected bad records)")
     with tempfile.TemporaryDirectory(prefix="clinguard_vlab_") as td:
         root = Path(td)
         data_dir = root / "fixture"
@@ -224,12 +229,32 @@ def run_validation_lab_suite() -> dict[str, Any]:
             "passed": boundary_ok,
         })
 
+        for idx, sc in enumerate(scenarios, start=1):
+            log.info(
+                "[VALIDATION LAB %d/%d] %s (%s) -> %s | %s",
+                idx,
+                len(scenarios),
+                sc["id"],
+                sc["title"],
+                "PASS" if sc["passed"] else "FAIL",
+                sc["observed"],
+            )
+        duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+        passed_count = sum(1 for s in scenarios if s["passed"])
+        log.info(
+            "[VALIDATION LAB DONE] passed=%d/%d | all_passed=%s | sandbox_run_id=%s | %.1fms",
+            passed_count,
+            len(scenarios),
+            passed_count == len(scenarios),
+            summary["run_id"],
+            duration_ms,
+        )
         return {
             "status": "ok",
-            "all_passed": all(s["passed"] for s in scenarios),
-            "passed_count": sum(1 for s in scenarios if s["passed"]),
+            "all_passed": passed_count == len(scenarios),
+            "passed_count": passed_count,
             "total_count": len(scenarios),
-            "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "duration_ms": duration_ms,
             "sandbox_run_id": summary["run_id"],
             "scenarios": scenarios,
         }

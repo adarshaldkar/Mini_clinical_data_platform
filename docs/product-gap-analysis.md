@@ -12,7 +12,7 @@ ClinGuard ingests four synthetic clinical CSVs, accounts for rejected and duplic
 
 ## Most important gaps
 
-1. **Researcher experience:** The original application is a form, not a conversational assistant. The question input is a limited deterministic interpreter, not a general AI chatbot: it recognizes the exact official question, single-diagnosis and single-drug questions, a supported diagnosis-and-drug pattern, and explicit lab-code threshold questions. It asks users to review filters and rejects unsupported questions. It does not interpret arbitrary language or preserve conversational context.
+1. **Researcher experience:** The application now has an Ollama-backed conversational assistant with a review step and bounded recent history. It proposes filters for the existing limited query engine; it cannot reliably understand every question, so users must inspect the proposed interpretation. Unsupported logic and ambiguities should be refused or clarified, but model behavior and safeguards are not exhaustive.
 2. **Answer explanation:** The result and technical execution trace are available, but the user needs a concise explanation of inclusion rules, missingness, excluded records and uncertainty in everyday language. Any intermediate counts must pass disclosure review; totals can leak small differences.
 3. **Clinical coverage:** The latest snapshot reports 369 unmapped medication rows, 175 medication code/description conflicts, and five mixed-unit lab codes. The required HbA1c unit is controlled, but not every lab has a verified canonical unit.
 4. **Complex questions:** There is no general support for grouped AND/OR criteria, exclusions, multiple medications or labs, date windows, or cohort exit logic. Unsupported questions must not silently degrade to simpler queries.
@@ -29,7 +29,7 @@ Build a **research-question-to-evidence** experience around a small, explicitly 
 4. The result includes a plain-language definition, snapshot/policy versions, applicable data-quality limitations and a reproducible evidence record. Suppress intermediate values or comparisons that could reveal a small cohort.
 5. Demonstrate an adversarial input, an ambiguous question and an alternate dataset alongside the official answer.
 
-This is a product direction, not a claim that these features are all implemented. An actual general natural-language assistant would need a model/provider decision, evaluation cases, robust error handling and clinical safety review; it should not be marketed as one until those exist.
+This is a product direction, not a claim that these features are all implemented. The Ollama integration remains a research prototype and needs a broader evaluation set, improved unsupported-criteria detection and clinical safety review before it could be relied on beyond the synthetic-data demonstration.
 
 ## Verification to finish
 

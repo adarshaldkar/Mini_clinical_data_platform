@@ -13,6 +13,7 @@ Security & privacy controls:
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,38 @@ from clinguard.query import (
 )
 from clinguard.validation_lab import run_validation_lab_suite
 from clinguard.chat_assistant import ChatRequest, ChatUnavailable, ask_ollama
+
+
+class _TraceHTTPMiddleware:
+    """Zero-overhead pure ASGI middleware for privacy-safe request/response terminal traces.
+
+    Logs only HTTP method, path, status code, and duration — never query strings, bodies, or PII.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        t0 = time.perf_counter()
+        method = str(scope.get("method", "GET"))
+        path = str(scope.get("path", "/"))
+        log.info("[API REQ] --> %s %s", method, path)
+        status_code = 500
+
+        async def _send_wrapper(message: dict[str, Any]) -> None:
+            nonlocal status_code
+            if message.get("type") == "http.response.start":
+                status_code = int(message.get("status", 500))
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send_wrapper)
+        finally:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            log.info("[API RES] <-- %s %s | status=%d | %.2fms", method, path, status_code, elapsed_ms)
 
 
 def _suppressed_response(min_cohort_size: int) -> JSONResponse:
@@ -88,6 +121,7 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+    app.add_middleware(_TraceHTTPMiddleware)
 
     # BUG-02: Sanitized 422 validation error — NEVER echo raw input values OR unknown field names!
     @app.exception_handler(RequestValidationError)
@@ -150,11 +184,18 @@ def create_app(
 
     @router.post("/assistant/interpret")
     def interpret_question(req: ChatRequest) -> Any:
+        log.info("[API ASSISTANT] Interpreting researcher question | history_turns=%d", len(req.history))
         try:
             proposal = ask_ollama(req, load_terminology_metadata())
+            proposed_keys = sorted(
+                k for k, v in (proposal.query.model_dump(exclude={"session_id"}, exclude_none=True) if proposal.query else {}).items()
+                if v is not None
+            )
+            log.info("[API ASSISTANT] Proposal ready | status=%s | proposed_fields=%s", proposal.status, proposed_keys)
             return proposal.model_dump(mode="json", exclude_none=True)
         except ChatUnavailable:
-            raise HTTPException(status_code=503, detail="Local AI is unavailable or could not safely interpret this question. Check that Ollama and the configured model are running.")
+            log.warning("[API ASSISTANT] Returning HTTP 503 (local Ollama unavailable or invalid response)")
+            raise HTTPException(status_code=503, detail="Local AI is unavailable or could not safely interpret this question. Check that Ollama and the configured model are running.") from None
 
     @router.get("/pipeline/status")
     def pipeline_status() -> dict[str, Any]:
@@ -196,8 +237,14 @@ def create_app(
         """Return public external terminology labels & verified ingredient list from mappings/ (zero patient data)."""
         return load_terminology_metadata()
 
-    @router.get("/cohorts/metformin-hba1c")
-    @router.get("/cohorts/required")
+    @router.get(
+        "/cohorts/metformin-hba1c",
+        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable"}},
+    )
+    @router.get(
+        "/cohorts/required",
+        responses={403: {"description": "Cohort suppressed (< minimum threshold)"}, 503: {"description": "Snapshot unavailable"}},
+    )
     def required_question(session_id: str = "official_research_question") -> Any:
         snap = _require_snapshot()
         req = get_required_research_question()
@@ -211,14 +258,24 @@ def create_app(
         except SuppressedCohortError as exc:
             return _suppressed_response(exc.min_cohort_size)
 
-    @router.post("/cohorts/count")
+    @router.post(
+        "/cohorts/count",
+        responses={
+            400: {"description": "Malformed request body"},
+            403: {"description": "Cohort suppressed (< minimum threshold)"},
+            422: {"description": "Sanitized schema validation failure"},
+            503: {"description": "Snapshot unavailable"},
+        },
+    )
     def cohort_count(req: CohortQueryRequest) -> Any:
         snap = _require_snapshot()
         try:
             return run_safe_cohort_query(snap, req, min_cohort_size=runtime_min)
         except ValueError as exc:
+            log.warning("[API COHORT] Rejected domain policy error -> HTTP 422")
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except SuppressedCohortError as exc:
+            log.info("[API COHORT] Disclosure gate triggered -> HTTP 403 suppressed (floor=%d)", exc.min_cohort_size)
             return _suppressed_response(exc.min_cohort_size)
 
     @router.get("/audit/queries")
