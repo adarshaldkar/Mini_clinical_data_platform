@@ -1,15 +1,17 @@
 # ClinGuard — Privacy-Preserving Clinical Data Platform (`v0.2.0`)
 
+> **Dumroo Hackathon 2026 · Problem 3 (Healthcare)**
+> **Live Synthetic Preview:** https://hackathon-three-steel.vercel.app *(34-patient synthetic demo built in ephemeral `/tmp` at startup — zero MITRE CSVs or private files hosted; run locally with the MITRE dataset to reproduce **`66`** across `1,891,032` records).*
+>
+> Physically separated DuckDB ETL pipeline, versioned immutable snapshots, config-driven research question (`mappings/research_question.json`), independent RFC-4180 CSV row counting & zero-silent-drop disposition ledger, verified RxNorm/LOINC terminology & lab-unit governance, strict `DECIMAL(18, 6)` grammar, domain-separated HMAC-SHA256 identifier replacement, unified `>=10` disclosure floor + persistent cross-session disclosure ledger, hardened read-only FastAPI API, true raw-CSV membership-set pure-Python oracle, Reproducible Evidence Manifest, live Validation Lab, category-only zero-PII terminal execution traces, and React + Recharts dashboard.
+
 ## Local AI research assistant
 
-The Cohort Explorer includes an optional local Ollama assistant. Install and start Ollama with the `llama3.2:latest` model available (`ollama list`); set `CLINGUARD_OLLAMA_MODEL` if you use a different locally installed model. Restart the ClinGuard API after setting environment variables. Ollama defaults to `127.0.0.1:11434`; set `CLINGUARD_OLLAMA_URL` to a different local HTTP origin if needed. the API sends the question and public terminology mappings to that local service, not the clinical rows or an external AI provider.
+The Cohort Explorer includes an optional local Ollama assistant. Install and start Ollama with the `llama3.2:latest` model available (`ollama list`); set `CLINGUARD_OLLAMA_MODEL` if you use a different locally installed model. Restart the ClinGuard API after setting environment variables. Ollama defaults to `127.0.0.1:11434`; set `CLINGUARD_OLLAMA_URL` to a different local HTTP origin if needed. The API sends the question and public terminology mappings to that local service, not the clinical rows or an external AI provider (zero external cloud LLM API keys).
 
-Ask a research question, inspect the proposed structured filters and preview, then click **Run Safe Aggregate Query**. The count is computed by DuckDB through the existing disclosure gate, not invented by the model. The assistant supports only the engine's available combinations (one diagnosis, one drug, one lab threshold, minimum age at first drug, and supported timing rules). It should ask for clarification or refuse unsupported requests. The model can still misunderstand or omit details: users must review every proposed filter. Avoid entering patient identifiers; the project is a synthetic-data research prototype. The first model request may take longer while the model loads.
+Ask a research question, inspect the proposed structured filters and preview, then click **Run Safe Aggregate Query**. The count is computed by DuckDB through the existing disclosure gate, not invented by the model. The assistant supports only the engine's available combinations (one diagnosis, one optional excluded diagnosis, one drug, one lab threshold, minimum age at first drug, and supported timing rules). It should ask for clarification or refuse unsupported requests. The model can still misunderstand or omit details: users must review every proposed filter. Avoid entering patient identifiers; the project is a synthetic-data research prototype. The first model request may take longer while the model loads.
 
 You can ask about other conditions, medications and labs, such as hypertension with lisinopril or total cholesterol above 200 mg/dL. If a diagnosis or lab is not in the bundled terminology labels, include its explicit `SNOMED` or `LOINC` code. An accepted code is not proof that the code exists in the dataset or that its label is clinically verified; the same small-cohort disclosure gate applies. Medication ingredient and lab-unit coverage remain incomplete.
-
-> **Dumroo Hackathon 2026 · Problem 3 (Healthcare)**
-> Physically separated DuckDB ETL pipeline, versioned immutable snapshots, config-driven research question (`mappings/research_question.json`), independent RFC-4180 CSV row counting & zero-silent-drop disposition ledger, verified RxNorm/LOINC terminology & lab-unit governance, strict `DECIMAL(18, 6)` grammar, domain-separated HMAC-SHA256 identifier replacement, unified `>=10` disclosure floor, hardened read-only FastAPI API, true raw-CSV membership-set pure-Python oracle, Reproducible Evidence Manifest, live Validation Lab, and React + Recharts dashboard.
 
 ---
 
@@ -32,9 +34,9 @@ python -m clinguard.cli build --data-dir ./coherent-clinical-data-csv/coherent-c
 python -m clinguard.cli verify-oracle --data-dir ./coherent-clinical-data-csv/coherent-clinical-data-csv
 ```
 
-### 4. Run the full 83-test verification suite (branch coverage + 8 Hypothesis properties + all 14 audit fixes + zero-PII logging + zero-hardcoding check)
+### 4. Run the full 119-test verification suite (coverage + Hypothesis properties + 6 clinical mutation kills + zero-PII logging + cross-session disclosure ledger + AI guardrails)
 ```bash
-python -m pytest --cov=clinguard --cov-branch --strict-markers -vv
+python -m pytest --cov=clinguard -q
 ```
 
 ### 5. Run the 7-scenario live bad-input & real-cohort boundary demonstration
@@ -68,8 +70,9 @@ cd frontend && npm ci && npm run dev
   - `observations.csv`: `1,480,409` in → `1,479,160` accepted (`1,249` `EXACT_DUPLICATE`, `0` quar)
 - **Official Research Question Funnel & Answer** *(loaded from [`mappings/research_question.json`](mappings/research_question.json), computed dynamically)*: `3,539` valid patients → `215` metformin exposed → `215` age ≥ 18 → `215` with diabetes `44054006` → `70` with HbA1c > 5.7% any date → **`66` distinct patients** strictly after first metformin day
 - **True End-to-End Raw-CSV Differential Oracle:** `Python oracle = 66 | DuckDB SQL = 66 | match = True (mode=raw-csv+membership)` (verifies both exact count and exact HMAC-projected qualifying patient-set equality!)
-- **Automated Test Suite:** **`83 passed in 61.47s`** (`84%` overall branch coverage; `api.py 98%`, `config.py 96%`, `validation_lab.py 96%`, `pipeline.py 93%`, `query.py 92%`, `logging_config.py 92%`, `privacy.py 85%`, `oracle.py 85%`, `normalize.py 83%`, including `8` Hypothesis property suites, zero-PII stage logging & zero-hardcoding verification)
-- **OpenAPI Fuzzing (Schemathesis v4.36.5):** **`717 / 717` generated cases passed** (`0` HTTP `500`s, `0` schema violations)
+- **Automated Test Suite:** **`119 passed, 0 failed`** (`88%` coverage on core suite, including Hypothesis property tests, 12-case hand-computed clinical fixture + 6 targeted clinical mutation kills, zero-PII category-only log tests, cross-session disclosure ledger tests, and bidirectional AI grounding tests)
+- **OpenAPI Fuzzing (Schemathesis v4.36.5):** **`523` generated fuzz cases across 21 endpoints** (`0` HTTP `500` server errors, `0` undocumented status codes)
+- **Fresh GitHub Clone Verification:** Cloned clean from GitHub into an isolated temp directory with zero Ollama dependency — built an alternate dataset and verified `Python oracle = 12 | DuckDB SQL = 12 | match = True (mode=raw-csv+membership)`
 - **Live Bad-Input Harness & Dashboard Validation Lab:** **`7/7 [PASS]`** (includes isolated synthetic real-cohort boundary sweep: `n=0->403`, `n=1->403`, `n=9->403`, `n=10->200(10)`, `n=11->200(11)`)
 - **Frontend Production Build (`tsc && vite build`):** **`0` TypeScript errors** (`5.25s`) with searchable non-silent clinical suggestions, dependent-field locking, live plain-English query preview, immutable result snapshots, and stale-edit warnings
 
@@ -94,6 +97,7 @@ Built and verified using the synthetic **Coherent Data Set** (MITRE, [CC BY 4.0]
 | `GET` | `/v1/cohorts/required` *(alias `/cohorts/metformin-hba1c`)* | Dynamic execution of `mappings/research_question.json` |
 | `POST` | `/v1/cohorts/count` | Strict typed cohort builder (`422` sanitized, `403` suppressed `< effective_min`) |
 | `GET` | `/v1/audit/queries` | Safe query audit trail & session differencing warnings (zero session identifiers exposed) |
+| `POST` | `/v1/assistant/interpret` | Optional local Ollama query proposer (zero patient data sent; bidirectional grounding + human review required) |
 | `POST` | `/v1/validation-lab/run` | Live sandboxed 7-scenario bad-input & real-cohort boundary verification (`0/1/9/10/11`) |
 
 ---
