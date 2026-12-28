@@ -21,6 +21,9 @@ SRC_DIR = ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
 from clinguard.api import create_app
 from clinguard.config import PipelineConfig
 from clinguard.pipeline import resolve_published_snapshot, run_pipeline
@@ -98,7 +101,22 @@ def _bootstrap_vercel_app():
             )
         )
     os.environ["CLINGUARD_PRIVATE_DIR"] = str(priv_dir)
-    return create_app(private_dir=priv_dir, min_cohort_size=10, log_to_file=False)
+    fastapi_app = create_app(private_dir=priv_dir, min_cohort_size=10, log_to_file=False)
+
+    # Serve the built React Vite dashboard from `public/` or `frontend/dist/`
+    static_root = next((p for p in (ROOT / "public", ROOT / "frontend" / "dist") if (p / "index.html").exists()), None)
+    if static_root is not None:
+        assets_dir = static_root / "assets"
+        if assets_dir.exists():
+            fastapi_app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        index_html = static_root / "index.html"
+
+        @fastapi_app.get("/", include_in_schema=False)
+        def serve_spa_root():
+            return FileResponse(str(index_html))
+
+    return fastapi_app
 
 
 app = _bootstrap_vercel_app()

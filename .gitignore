@@ -46,5 +46,7 @@ dist/
 # Private cross-process disclosure ledger
 disclosure_ledger.sqlite3*
 
-# Vercel local CLI link metadata
+# Vercel local CLI link metadata & build copy
 .vercel/
+public/
+.vercel
